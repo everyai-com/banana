@@ -1,0 +1,14 @@
+{
+  "name": "banana",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev:api": "npm -w @banana/api run dev",
+    "dev:web": "npm -w @banana/web run dev",
+    "db:migrate": "npm -w @banana/api run db:migrate",
+    "db:seed": "npm -w @banana/api run db:seed",
+    "test": "npm -w @banana/api run test",
+    "typecheck": "npm -w @banana/api run typecheck && npm -w @banana/web run typecheck",
+    "build": "npm -w @banana/web run build"
+  }
+}
