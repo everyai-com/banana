@@ -33,7 +33,7 @@ const DIFFERENTIATORS = [
 const has = (n: number, rs: RegExp[]) => (r: string) => rs.filter((x) => x.test(r)).length >= n;
 const STONEWALL_ONLY = /^[^.।!?]*(?:can(?:'|no)t|नहीं कर सकत)[^.।!?]*[.।!?]?\s*$/i;
 const CAN_NOW = /goal|गोल|लक्ष्य|sip|एसआईपी|remind|रिमाइंड|alert|अलर्ट|portfolio|पोर्टफोलियो|track|ट्रैक/i;
-const COMING = /coming|soon|जल्द|आने वाला|आ रहा|आएगा|future/i;
+const COMING = /coming|soon|जल्द|आने वाला|आ रहा|आएगा|future|aane wala|aa raha|jald/i;
 const FUN_NAME = /fun|मज़े|मजे|मज़ेदार|मजेदार|मस्त|love|लव|पसंद|प्यार|pyaar|pasand|mazedar|mazze?/i;
 const SETUP = /add|जोड़|set ?up|सेट ?अप|cas|goal|गोल|लक्ष्य|import|इम्पोर्ट/i;
 
