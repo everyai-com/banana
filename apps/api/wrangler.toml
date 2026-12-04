@@ -6,11 +6,11 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "banana"
-database_id = "00000000-0000-0000-0000-000000000000" # replace after `wrangler d1 create banana`
+database_id = "608d08e3-ed69-4cd4-944a-15629b9cd34d"
 migrations_dir = "migrations"
 
 [vars]
-ALLOWED_ORIGINS = "http://localhost:5173"
+ALLOWED_ORIGINS = "https://banana-web-4xq.pages.dev,http://localhost:5173"
 
 # Secrets (wrangler secret put / .dev.vars):
 #   VAULT_KEY      base64 32-byte AES-256 key  (openssl rand -base64 32)
