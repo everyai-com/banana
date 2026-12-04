@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { unsourcedFigures } from '../src/agent/policy';
+import { citeFigures, review, unsourcedFigures } from '../src/agent/policy';
 
 const known = new Set([1000479.08, 77699.08, 62.47, 150000, 174600]);
 const bad = (reply: string) => unsourcedFigures(reply, known);
@@ -18,5 +18,12 @@ describe('unsourcedFigures', () => {
   });
   it('does not read words starting with l or k as a scale', () => {
     expect(bad('₹62 left and ₹62 kept.')).toEqual([]);
+  });
+  it('counts "N crore/lakh" in sources at their scale', () => {
+    expect(review({ reply: 'Traders lost ₹91,685 crore in FY26.', userText: '', sources: ['SEBI: traders lost 91,685 crore in FY26'], toolCalls: [] })).toEqual([]);
+    expect(review({ reply: 'Traders lost ₹95,000 crore.', userText: '', sources: ['SEBI: traders lost 91,685 crore in FY26'], toolCalls: [] })).toEqual(['unsourced_figure']);
+  });
+  it('cites a loss by its size', () => {
+    expect(citeFigures('Infosys is ₹2,100 down.', [{ source: 'get_portfolio', data: { pnl_rupees: -2100 } }])).toEqual([{ figure: '₹2,100', source: 'get_portfolio', field: 'pnl_rupees' }]);
   });
 });

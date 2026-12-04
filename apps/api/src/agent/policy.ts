@@ -39,6 +39,8 @@ const ILLUSTRATIVE = /(?:say|e\.g\.|eg|like|for example|such as|of|example)\s*$/
  * "₹2 cr", "₹10 लाख"). Devanagari scale words sit outside \b, so they get their own lookahead.
  */
 const FIGURE = /(?:₹|\bRs\.?\s?|\bINR\s?|\bNAV\b[^\d]{0,20})(\d[\d,]*(?:\.\d+)?)(?:\s?(lakhs?|lacs?|lkh?|l|crores?|cr|k|thousand|million|mn)\b|\s?(लाख|करोड़|करोड|हज़ार|हजार)(?![ऀ-ॿ]))?/giu;
+/** An amount with a scale word in source text: "91,685 crore", "₹1.5 lakh", "10 लाख". */
+const SCALED = /(?<![\p{L}\d_.])(\d[\d,]*(?:\.\d+)?)\s?(lakhs?|lacs?|crores?|cr|लाख|करोड़|करोड|हज़ार|हजार)(?![\p{L}])/giu;
 const SCALE: Record<string, number> = {
   lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, lk: 1e5, lkh: 1e5, l: 1e5, crore: 1e7, crores: 1e7, cr: 1e7,
   k: 1e3, thousand: 1e3, million: 1e6, mn: 1e6, 'लाख': 1e5, 'करोड़': 1e7, 'करोड': 1e7, 'हज़ार': 1e3, 'हजार': 1e3,
@@ -51,7 +53,11 @@ const num = (s: string) => Number(s.replace(/,/g, ''));
 const NUMBER = /(?<![\p{L}\d_.])\d[\d,]*(?:\.\d+)?(?![\p{L}\d_])/gu;
 function numbersIn(v: unknown, out = new Set<number>()): Set<number> {
   if (typeof v === 'number') out.add(v);
-  else if (typeof v === 'string') for (const m of v.matchAll(NUMBER)) out.add(num(m[0]));
+  else if (typeof v === 'string') {
+    for (const m of v.matchAll(NUMBER)) out.add(num(m[0]));
+    // "₹91,685 crore" in a source backs a reply that says "₹91,685 crore" (or rounds it).
+    for (const m of v.matchAll(SCALED)) out.add(num(m[1]) * (SCALE[m[2].toLowerCase()] ?? 1));
+  }
   else if (Array.isArray(v)) v.forEach((x) => numbersIn(x, out));
   else if (v && typeof v === 'object') Object.values(v).forEach((x) => numbersIn(x, out));
   return out;
@@ -97,7 +103,7 @@ export interface Citation { figure: string; source: string; field?: string }
 export function citeFigures(reply: string, sources: { source: string; data: unknown }[]): Citation[] {
   const flat: { source: string; field?: string; n: number }[] = [];
   const walk = (source: string, v: unknown, field?: string) => {
-    if (typeof v === 'number') flat.push({ source, field, n: v });
+    if (typeof v === 'number') flat.push({ source, field, n: Math.abs(v) }); // "₹2,100 down" cites a P&L of -2100
     else if (typeof v === 'string') for (const m of v.matchAll(NUMBER)) flat.push({ source, field, n: num(m[0]) });
     else if (Array.isArray(v)) v.forEach((x) => walk(source, x, field));
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(source, x, k);
