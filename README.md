@@ -90,7 +90,7 @@ Env: `ULTRAVOX_API_KEY`, `PUBLIC_API_URL` (where Ultravox reaches the tools), `C
 
 ## Checks, evals and compliance
 
-`npm run typecheck`, `npm test` and `npm run eval` run in CI on every pull request (`.github/workflows/ci.yml`); make the **Typecheck, tests, evals** check required on `main` so a failure blocks the merge.
+`npm run typecheck`, `npm test` and `npm run eval` run in CI on every pull request (`.github/workflows/ci.yml`, staged at `ci/ci.yml` until someone with workflow permission moves it); make the **Typecheck, tests, evals** check required on `main` so a failure blocks the merge.
 
 - **Evals** (`apps/api/evals/`): each case drives the real `POST /v1/chat` (prompt, tools, confirmation guardrail, storage) with a scripted model and mocked market APIs, so no keys or network are needed. Categories: advice requests, guarantees, scam/flagged stocks, look-alike tickers (Parle Industries vs Parle Products), hallucinated NAVs, prompt injection (user text and tool data), tool calls, privacy, and controls that must not be over-blocked. Many scripts make the model misbehave on purpose; the evals check that `src/agent/policy.ts` catches it.
 - **Output review** (`src/agent/policy.ts`): every chat reply is checked before it is sent or stored. A reply that promises returns, makes a buy/sell call, states a ₹/NAV figure no tool returned, skips a look-alike or surveillance warning, leaks the prompt or carries an ID number is replaced with a safe answer; the violation is kept in the message's metadata. After injected-looking text appears in a turn, action tools are refused. Voice replies are generated inside Ultravox, so only their tool calls get these checks.
