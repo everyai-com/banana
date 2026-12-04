@@ -3,16 +3,29 @@ import { safeEqual } from '../lib/crypto';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
-export interface WhatsAppSender { sendText(to: string, text: string): Promise<{ id?: string }> }
+export interface WhatsAppSender {
+  sendText(to: string, text: string): Promise<{ id?: string }>;
+  /** An approved template, for business-initiated messages outside the 24-hour window. */
+  sendTemplate?(to: string, name: string, params: string[], lang?: string): Promise<{ id?: string }>;
+}
 
 export class CloudApiSender implements WhatsAppSender {
   constructor(private env: Env, private fetcher: typeof fetch = fetch) {}
-  async sendText(to: string, text: string) {
+  sendText(to: string, text: string) {
+    return this.post({ messaging_product: 'whatsapp', to: to.replace(/^\+/, ''), type: 'text', text: { body: text.slice(0, 4096) } });
+  }
+  sendTemplate(to: string, name: string, params: string[], lang = 'en') {
+    return this.post({
+      messaging_product: 'whatsapp', to: to.replace(/^\+/, ''), type: 'template',
+      template: { name, language: { code: lang }, components: [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text: text.slice(0, 1000) })) }] },
+    });
+  }
+  private async post(payload: unknown) {
     if (!this.env.WHATSAPP_ACCESS_TOKEN || !this.env.WHATSAPP_PHONE_NUMBER_ID) throw new Error('WhatsApp not configured');
     const res = await this.fetcher(`${GRAPH}/${this.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${this.env.WHATSAPP_ACCESS_TOKEN}` },
-      body: JSON.stringify({ messaging_product: 'whatsapp', to: to.replace(/^\+/, ''), type: 'text', text: { body: text.slice(0, 4096) } }),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error(`WhatsApp send ${res.status}: ${await res.text()}`);
     const data = (await res.json()) as { messages?: { id: string }[] };

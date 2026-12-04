@@ -23,6 +23,17 @@ export interface Env {
   BETTER_AUTH_URL?: string;
   /** "true" turns on phone sign-in by WhatsApp OTP (Better Auth phoneNumber plugin). Off by default. */
   FEATURE_PHONE_OTP?: string;
+  /** APNs token auth for nudge pushes: the .p8 key (PEM), its key id, the Apple team id and the app's bundle id. */
+  APNS_KEY?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
+  APNS_BUNDLE_ID?: string;
+  /** "true" sends nudges on WhatsApp too (needs the WhatsApp keys and the user's whatsapp_messages consent). */
+  NUDGES_WHATSAPP?: string;
+  /** Approved WhatsApp template for business-initiated nudges (one {{1}} body parameter). Without it, plain text is sent. */
+  WHATSAPP_NUDGE_TEMPLATE?: string;
+  /** Exa search, for the news behind a big move in a nudge. */
+  EXA_API_KEY?: string;
 }
 
 export type Actor = 'user' | 'agent:voice' | 'agent:chat' | 'agent:whatsapp' | 'system' | 'service';
