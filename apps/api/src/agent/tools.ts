@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { liveQuote } from './quotes';
 
 /** Calls the Banana API as the agent, on behalf of one user (in-process, with the service token). */
 export type ApiCall = (path: string, init?: { method?: string; json?: unknown }) => Promise<unknown>;
@@ -301,16 +302,7 @@ export const TOOLS: ToolDef[] = [
       symbol: { type: 'string', description: 'Ticker, e.g. TCS', required: true },
       exchange: { type: 'string', description: 'NSE (default) or BSE' },
     },
-    run: async (a) => {
-      const sym = String(a.symbol).toUpperCase().replace(/[^A-Z0-9&-]/g, '');
-      const suffix = String(a.exchange ?? 'NSE').toUpperCase() === 'BSE' ? '.BO' : '.NS';
-      const d = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}${suffix}?range=5d&interval=1d`);
-      const m = d.chart?.result?.[0]?.meta;
-      if (!m) return { error: 'Symbol not found' };
-      return { symbol: sym, exchange: m.exchangeName, currency: m.currency, price: m.regularMarketPrice,
-        previous_close: m.chartPreviousClose, day_high: m.regularMarketDayHigh, day_low: m.regularMarketDayLow,
-        week52_high: m.fiftyTwoWeekHigh, week52_low: m.fiftyTwoWeekLow, as_of: new Date((m.regularMarketTime ?? 0) * 1000).toISOString() };
-    },
+    run: async (a) => (await liveQuote(String(a.symbol), String(a.exchange ?? 'NSE').toUpperCase() === 'BSE' ? 'BSE' : 'NSE')) ?? { error: 'Symbol not found' },
   },
   {
     name: 'get_ipo_info',
