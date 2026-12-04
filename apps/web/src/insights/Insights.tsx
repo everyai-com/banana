@@ -1,8 +1,28 @@
+import { BriefingCard } from './BriefingCard';
+import { XrayCard } from './XrayCard';
+import { TaxCard } from './TaxCard';
+import { GoalTracker } from './GoalTracker';
+import { CasImport } from './CasImport';
+import { useState } from 'react';
+
 /**
- * Slot for the portfolio intelligence cards (owned by the portfolio-intelligence work).
- * Overview renders <Insights /> between the hero row and the P&L chart. Return null to render nothing.
- * Use Card / CardHead / Pill from ../ui and theme classes (bg-card, text-ink-2, text-gain…) so dark mode works.
+ * Portfolio intelligence on the Overview page: daily briefing, X-ray, tax view, goal tracker and CAS import.
+ * Each card reads one /v1/insights endpoint (the same data the agent's tools use). Education only, never advice.
  */
 export function Insights() {
-  return null;
+  const [version, setVersion] = useState(0); // bumps after a CAS import so every card reloads
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 stagger">
+        <BriefingCard key={`b${version}`} />
+        <XrayCard key={`x${version}`} />
+        <TaxCard key={`t${version}`} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[1.6fr_1fr] stagger">
+        <GoalTracker key={`g${version}`} />
+        <CasImport onImported={() => setVersion((v) => v + 1)} />
+      </div>
+      <p className="text-xs text-ink-3">Educational estimates, not investment, tax or legal advice. Banana never tells you to buy, sell or switch.</p>
+    </div>
+  );
 }

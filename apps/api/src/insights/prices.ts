@@ -16,7 +16,7 @@ export interface PriceUpdate {
 }
 
 export async function fetchFund(code: string, f: typeof fetch = fetch): Promise<PriceUpdate | null> {
-  const res = await f(`${MF}/${code}`, { headers: { 'User-Agent': 'banana-api' } });
+  const res = await f(`${MF}/${code}`, { headers: { 'User-Agent': 'banana-api' }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) return null;
   const d = (await res.json()) as { meta?: Record<string, unknown>; data?: { date: string; nav: string }[] };
   const [now, prev] = d.data ?? [];
@@ -35,7 +35,7 @@ export async function fetchFund(code: string, f: typeof fetch = fetch): Promise<
 export async function fetchStock(symbol: string, exchange: string | null, f: typeof fetch = fetch): Promise<PriceUpdate | null> {
   const sym = symbol.toUpperCase().replace(/[^A-Z0-9&-]/g, '');
   const res = await f(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}${exchange === 'BSE' ? '.BO' : '.NS'}?range=5d&interval=1d`, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (banana-api)' },
+    headers: { 'User-Agent': 'Mozilla/5.0 (banana-api)' }, signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) return null;
   const d = (await res.json()) as { chart?: { result?: { meta?: Record<string, number> }[] | null } };

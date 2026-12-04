@@ -25,7 +25,7 @@ export function searchQuery(name: string) {
 
 /** Finds the AMFI scheme code for a CAS scheme: mfapi.in search by name, confirmed by ISIN in the scheme's metadata. */
 export async function resolveSchemeCode(s: CasScheme, f: typeof fetch = fetch): Promise<{ code: string | null; category?: string; house?: string }> {
-  const get = async (url: string) => { const r = await f(url, { headers: { 'User-Agent': 'banana-api' } }); if (!r.ok) throw new Error(`mfapi ${r.status}`); return r.json() as Promise<any>; };
+  const get = async (url: string) => { const r = await f(url, { headers: { 'User-Agent': 'banana-api' }, signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error(`mfapi ${r.status}`); return r.json() as Promise<any>; };
   const verify = async (code: string) => {
     const d = await get(`${MF}/${code}`).catch(() => null);
     const m = d?.meta ?? {};
