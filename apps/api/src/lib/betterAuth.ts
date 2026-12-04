@@ -21,6 +21,17 @@ async function auditRow(env: Env, action: string, userId: string, ip: string | n
  * `Authorization: Bearer <token>` (bearer plugin), so the web app and tests need no cookies.
  */
 export function createAuth(env: Env, baseURL = 'http://localhost') {
+  // One instance per isolate (and origin): building Better Auth is not free, and env is stable per isolate.
+  const key = env.DB as object;
+  let byOrigin = cache.get(key);
+  if (!byOrigin) cache.set(key, (byOrigin = new Map()));
+  let a = byOrigin.get(baseURL);
+  if (!a) byOrigin.set(baseURL, (a = build(env, baseURL)));
+  return a;
+}
+const cache = new WeakMap<object, Map<string, ReturnType<typeof build>>>();
+
+function build(env: Env, baseURL: string) {
   const phoneOtp = env.FEATURE_PHONE_OTP === 'true';
   return betterAuth({
     appName: 'Banana',
@@ -47,7 +58,16 @@ export function createAuth(env: Env, baseURL = 'http://localhost') {
         locale: { type: 'string', defaultValue: 'en-IN', input: false },
       },
     },
-    advanced: { database: { generateId: ({ model }) => newId(PREFIX[model] ?? 'id') } },
+    advanced: {
+      database: {
+        generateId: ({ model }) => newId(PREFIX[model] ?? 'id'),
+        // The schema is ours (migrations/0004); a runtime check introspects sqlite_master on every new
+        // instance, which on D1 cost two extra round-trips (~0.7s) per request.
+        validateSchema: false,
+        // Session + user in one query instead of two sequential round-trips.
+        joins: true,
+      },
+    },
     databaseHooks: {
       user: {
         create: {
@@ -93,4 +113,4 @@ export function createAuth(env: Env, baseURL = 'http://localhost') {
   });
 }
 
-export type Auth = ReturnType<typeof createAuth>;
+export type Auth = ReturnType<typeof build>;
