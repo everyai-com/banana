@@ -47,6 +47,10 @@ export interface Env {
   THESIS_API_URL?: string;
   /** Valuations and returns use prices at least this many days old (SEBI price-data norms for education). Default 30. */
   THESIS_PRICE_LAG_DAYS?: string;
+  /** Theses for everyone ("true"), nobody ("false"), or unset: admins, the demo account and THESIS_BETA_EMAILS only. */
+  FEATURE_THESIS?: string;
+  /** Comma-separated emails that see theses while FEATURE_THESIS is unset. */
+  THESIS_BETA_EMAILS?: string;
 }
 
 export type Actor = 'user' | 'agent:voice' | 'agent:chat' | 'agent:whatsapp' | 'system' | 'service';

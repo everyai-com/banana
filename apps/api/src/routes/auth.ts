@@ -5,6 +5,7 @@ import { createAuth } from '../lib/betterAuth';
 import { audit } from '../lib/audit';
 import { body } from '../lib/http';
 import { z } from 'zod';
+import { thesisEnabled } from '../thesis/flag';
 
 /**
  * /v1/auth: Better Auth's own endpoints (sign-up/email, sign-in/email, sign-out, get-session,
@@ -12,9 +13,13 @@ import { z } from 'zod';
  */
 export const auth = new Hono<AppEnv>()
   .get('/me', requireAuth, async (c) => {
-    const u = await c.env.DB.prepare('SELECT id, name, email, phone, locale, role, created_at FROM users WHERE id = ?')
-      .bind(c.get('auth').userId).first();
-    return c.json({ user: u });
+    const { userId } = c.get('auth');
+    const [u, thesis] = await Promise.all([
+      c.env.DB.prepare('SELECT id, name, email, phone, locale, role, created_at FROM users WHERE id = ?').bind(userId).first(),
+      thesisEnabled(c.env, userId),
+    ]);
+    // Features this user can see (the web hides the rest). thesis: FEATURE_THESIS, see src/thesis/flag.ts.
+    return c.json({ user: u && { ...u, features: { thesis } } });
   })
   // Sign-up fields other than the password pass the guard (no PAN/Aadhaar in names etc.) before Better Auth sees them.
   .post('/sign-up/email', async (c, next) => {

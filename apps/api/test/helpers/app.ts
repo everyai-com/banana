@@ -6,7 +6,7 @@ export const SERVICE_TOKEN = 'test-service-token';
 /** Boots the real Hono app on an in-memory DB and gives typed helpers to call it. */
 export function harness() {
   const { d1, raw } = makeD1();
-  const env: Record<string, unknown> = { CHAT_API_KEY: 'mock', CHAT_API_URL: 'https://mock-llm.test/v1', DB: d1, VAULT_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))), SERVICE_TOKEN, ALLOWED_ORIGINS: '', BETTER_AUTH_SECRET: 'test-better-auth-secret-0123456789abcdef', THESIS_LLM: 'off' };
+  const env: Record<string, unknown> = { CHAT_API_KEY: 'mock', CHAT_API_URL: 'https://mock-llm.test/v1', DB: d1, VAULT_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))), SERVICE_TOKEN, ALLOWED_ORIGINS: '', BETTER_AUTH_SECRET: 'test-better-auth-secret-0123456789abcdef', THESIS_LLM: 'off', FEATURE_THESIS: 'true' };
   async function call(method: string, path: string, opts: { token?: string; body?: unknown; headers?: Record<string, string> } = {}) {
     const headers: Record<string, string> = { 'content-type': 'application/json', ...opts.headers };
     if (opts.token) headers.authorization = `Bearer ${opts.token}`;
