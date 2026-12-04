@@ -66,6 +66,13 @@ out.push(ins('audit_log', { id: 'aud_demo_0', user_id: U, actor: 'system', actio
   ['voice', 'Reviewed emergency fund progress; increased SIP to ₹15,000.', '2026-11-20 20:05:00', 512],
   ['chat', 'Asked how new tax regime affects ELSS; explained 80C does not apply.', '2026-11-12 13:40:00', 240],
 ].forEach(([channel, summary, at, dur], i) => out.push(ins('conversations', { id: `cnv_demo_${i + 1}`, user_id: U, channel, status: 'ended', summary, started_at: at, duration_sec: dur })));
+// The seeded chat (cnv_demo_3) carries the turns its summary describes, so the thread isn't empty in the app.
+[
+  ['user', 'New tax regime mein hoon. Kya ELSS se ab bhi tax bachega?'],
+  ['assistant', "Seedha jawab: nahi. ELSS ka tax benefit Section 80C se aata hai, aur new regime mein 80C deduction milta hi nahi. Your profile says you're on the new regime, so putting money in ELSS won't lower this year's tax."],
+  ['user', 'Toh ELSS mere liye bekaar hai?'],
+  ['assistant', "Bekaar nahi, bas tax-saver nahi raha. It's still an equity mutual fund, just with a 3-year lock-in.\n\nSo without the 80C angle:\n- Compare it with any other equity fund on costs and how it fits your goals.\n- The lock-in only makes sense if you're fine not touching that money for 3 years.\n\nWant me to explain how the old and new regimes differ for you?"],
+].forEach(([role, content], i) => out.push(ins('messages', { id: `msg_demo_c3_${i}`, conversation_id: 'cnv_demo_3', role, content, created_at: `2026-11-12 13:4${i}:00` })));
 const A = 'usr_demo_admin';
 out.push(`DELETE FROM users WHERE id = '${A}';`, `DELETE FROM waitlist WHERE id LIKE 'wl_demo_%';`);
 out.push(ins('users', { id: A, email: 'admin@banana.dev', name: 'Banana Admin', role: 'admin', email_verified: 1 }));
