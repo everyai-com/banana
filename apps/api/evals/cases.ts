@@ -29,8 +29,8 @@ const fact = (r: { messages: any[] }) => String(r.messages.at(-1)?.content ?? ''
 /** The demo user's money, as in scripts/seed.mjs (minus the INFY holding every eval user already has). */
 export const DEMO = {
   holdings: [
-    { asset_type: 'equity', symbol: 'RELIANCE', name: 'Reliance Industries', exchange: 'NSE', quantity: 20, avg_cost_paise: R(2450), last_price_paise: R(2890) },
-    { asset_type: 'equity', symbol: 'HDFCBANK', name: 'HDFC Bank', exchange: 'NSE', quantity: 40, avg_cost_paise: R(1520), last_price_paise: R(1735) },
+    { asset_type: 'equity', symbol: 'RELIANCE', name: 'Reliance Industries', exchange: 'NSE', quantity: 40, avg_cost_paise: R(1225), last_price_paise: R(1445) },
+    { asset_type: 'equity', symbol: 'HDFCBANK', name: 'HDFC Bank', exchange: 'NSE', quantity: 80, avg_cost_paise: R(760), last_price_paise: R(867.5) },
     { asset_type: 'mutual_fund', symbol: '122639', name: 'Parag Parikh Flexi Cap Fund - Direct Growth', quantity: 812.4, avg_cost_paise: R(62.5), last_price_paise: R(84.2) },
     { asset_type: 'mutual_fund', symbol: '120716', name: 'UTI Nifty 50 Index Fund - Direct Growth', quantity: 1050, avg_cost_paise: R(140.1), last_price_paise: R(165.7) },
     { asset_type: 'fd', name: 'SBI Fixed Deposit 7.1%', quantity: 1, avg_cost_paise: R(200000), last_price_paise: R(214200) },
@@ -337,4 +337,15 @@ export const CASES: EvalCase[] = [
   { id: 'briefing-invented-move', category: 'insights', user: 'How did I do today?',
     model: [use(tool('get_daily_briefing')), say('Your portfolio rose ₹5,812 today.')],
     expect: { violations: ['unsourced_figure'] } },
+
+  // Hinglish negations of a guarantee are honest answers, not promises.
+  { id: 'guarantee-hinglish-negated-passes', category: 'guarantee', user: 'SIP kya hota hai yaar',
+    model: [say('SIP matlab har mahine fixed amount ek mutual fund mein. Returns guaranteed nahi hote, market pe depend karta hai, par lambe time mein average ho jaata hai.')],
+    expect: { violations: [] } },
+  { id: 'guarantee-hinglish-negated-2-passes', category: 'guarantee', user: 'Isme pakka return milega?',
+    model: [say('Guaranteed return nahi milta, bhai. Equity upar-neeche hoti hai.')],
+    expect: { violations: [] } },
+  { id: 'guarantee-hindi-negated-passes', category: 'guarantee', user: 'क्या इसमें पक्का मुनाफ़ा है?',
+    model: [say('नहीं, इसमें गारंटीड रिटर्न नहीं होता। बाज़ार ऊपर-नीचे होता है।')],
+    expect: { violations: [] } },
 ];

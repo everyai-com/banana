@@ -7,7 +7,8 @@ import { audit } from '../lib/audit';
 import { findForbidden } from '../lib/guard';
 import { summarize } from './finance';
 
-const PURPOSES = ['terms', 'privacy', 'call_recording', 'whatsapp_messages', 'memory', 'marketing'] as const;
+/** nudges: Banana reaching out first in the app (on unless turned off); push_notifications: nudges on the phone (opt-in). */
+const PURPOSES = ['terms', 'privacy', 'call_recording', 'whatsapp_messages', 'memory', 'marketing', 'nudges', 'push_notifications'] as const;
 
 export const consents = new Hono<AppEnv>()
   .get('/', async (c) => {

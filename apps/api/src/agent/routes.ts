@@ -7,6 +7,7 @@ import { b64, safeEqual } from '../lib/crypto';
 import { systemPrompt } from './prompt';
 import { DISCLAIMER, fallback, INJECTION, review, unsourcedIn, type Violation } from './policy';
 import { jsonSchema, runTool, TOOLS, toolArgs, type ApiCall } from './tools';
+import { nudgeForCall } from '../nudges/routes';
 
 /** The API app, set by index.ts, so the agent calls the same routes (guards, audit, consent) in-process. */
 let apiApp: { request: (path: string, init: RequestInit, env: Env) => Response | Promise<Response> } | undefined;
@@ -96,20 +97,24 @@ export const agent = new Hono<AppEnv>()
   // server WebSocket on the same agent (live evals and tests talk to the real voice agent this way).
   .post('/voice/calls', async (c) => {
     // The body is optional: the web call button posts none.
-    const b = await body(c, z.object({ mode: z.enum(['voice', 'text']).default('voice') }).partial(), await c.req.json().catch(() => ({})));
+    const b = await body(c, z.object({ mode: z.enum(['voice', 'text']).default('voice'), nudge_id: z.string().max(64) }).partial(), await c.req.json().catch(() => ({})));
     const { userId } = c.get('auth');
     const api = apiFor(c.env, userId, 'agent:voice');
-    const context = (await api('/v1/context')) as { user?: { name?: string } };
-    const conv = (await api('/v1/conversations', { method: 'POST', json: { channel: 'voice' } })) as { id: string };
+    // From a nudge's "Talk about it": Banana opens with the nudge's own line, and the agent knows why it called.
+    const [context, conv, nudge] = await Promise.all([
+      api('/v1/context') as Promise<{ user?: { name?: string } }>,
+      api('/v1/conversations', { method: 'POST', json: { channel: 'voice', ...(b.nudge_id ? { metadata: { nudge_id: b.nudge_id } } : {}) } }) as Promise<{ id: string }>,
+      b.nudge_id ? nudgeForCall(c.env.DB, userId, b.nudge_id) : Promise.resolve(null),
+    ]);
     const base = c.env.PUBLIC_API_URL || new URL(c.req.url).origin;
     const first = context.user?.name?.split(' ')[0];
     const call = await ultravox(c.env, '/calls', {
       method: 'POST',
       body: JSON.stringify({
-        systemPrompt: systemPrompt(context, 'voice'),
+        systemPrompt: systemPrompt(context, 'voice') + (nudge ? `\n\n${nudge.prompt}` : ''),
         model: c.env.ULTRAVOX_MODEL || undefined, // Ultravox's current default (ultravox-v0.7)
         voice: c.env.ULTRAVOX_VOICE || DEFAULT_VOICE,
-        firstSpeakerSettings: { agent: { text: `Hi${first ? ` ${first}` : ''}! Banana here. What's on your mind about money today?` } },
+        firstSpeakerSettings: { agent: { text: nudge?.opener ?? `Hi${first ? ` ${first}` : ''}! Banana here. What's on your mind about money today?` } },
         // Barge-in stays on, but a cough, a "hmm" or the speaker's own echo shouldn't cut Banana off mid-sentence.
         vadSettings: { minimumInterruptionDuration: '0.35s', turnEndpointDelay: '0.45s' },
         maxDuration: '1800s',

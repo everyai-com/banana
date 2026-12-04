@@ -26,6 +26,7 @@ test('priya signs in, sees her portfolio, and signs out', async ({ page }) => {
   await expect(page.getByText('Current value', { exact: true })).toBeVisible();
   await expect(page.getByText(/₹[\d,]+/).first()).toBeVisible();
   await page.goto('/#/settings');
+  await settled(page); // sign out after Settings has loaded, or its in-flight reads 401
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('banana.token'))).toBeNull();

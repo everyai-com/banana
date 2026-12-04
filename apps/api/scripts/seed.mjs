@@ -29,8 +29,8 @@ out.push(ins('financial_profiles', { user_id: U, age: 29, city: 'Bengaluru', occ
   ['risk', 'Got nervous and sold during the 2022 dip; reassure during drawdowns'],
 ].forEach(([category, fact], i) => out.push(ins('memory_facts', { id: `mem_demo_${i}`, user_id: U, category, fact, source: 'voice' })));
 [
-  ['equity', 'RELIANCE', 'Reliance Industries', 'NSE', 20, 2450, 2890],
-  ['equity', 'HDFCBANK', 'HDFC Bank', 'NSE', 40, 1520, 1735],
+  ['equity', 'RELIANCE', 'Reliance Industries', 'NSE', 40, 1225, 1445], // post 1:1 bonus (Oct 2024)
+  ['equity', 'HDFCBANK', 'HDFC Bank', 'NSE', 80, 760, 867.5], // post 1:1 bonus (Aug 2025)
   ['equity', 'INFY', 'Infosys', 'NSE', 30, 1650, 1580],
   ['mutual_fund', '122639', 'Parag Parikh Flexi Cap Fund - Direct Growth', null, 812.4, 62.5, 84.2],
   ['mutual_fund', '120716', 'UTI Nifty 50 Index Fund - Direct Growth', null, 1050, 140.1, 165.7],

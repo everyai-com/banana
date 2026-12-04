@@ -28,7 +28,7 @@ function Review({ id }: { id?: string }) {
       <Card pad={false}>{!data ? <div className="p-4"><Skeleton /></div> : !data.length ? <Empty icon="💬" title="No conversations yet" /> : (
         <ul className="divide-y divide-line">{data.map((c) => (
           <li key={c.id}><a href={`#/admin/review/${c.id}`} className={cx('block p-4', id === c.id ? 'bg-banana-soft' : 'hover:bg-sunken')}>
-            <div className="flex items-center gap-2 text-xs text-ink-3"><span>{CHANNEL_ICON[c.channel]}</span><span className="font-medium text-ink">{c.user_name}</span><span>· {when(c.started_at)}</span><span className="ml-auto">{c.message_count} msgs</span></div>
+            <div className="flex items-center gap-2 text-xs text-ink-3"><span>{CHANNEL_ICON[c.channel]}</span><span className="font-medium text-ink">{c.user_name}</span><span>· {when(c.started_at)}</span><span className="ml-auto">{c.message_count} {c.message_count === 1 ? 'message' : 'messages'}</span></div>
             <p className={cx('text-sm mt-1 line-clamp-2', !c.summary && 'text-ink-2')}>{convTitle(c)}</p></a></li>))}</ul>)}
       </Card>
       <Card>{!id ? <Empty icon="🔍" title="Pick a conversation to review" /> : !conv ? <Skeleton className="h-64" /> : (

@@ -29,14 +29,18 @@ export async function fetchMarket(symbol: string, f: typeof fetch = fetch): Prom
   return { symbol, price_paise: paise(m.regularMarketPrice), prev_close_paise: prev ? paise(prev) : null };
 }
 
-/** Fills market_quotes for every symbol an active alert rule watches. Failures are skipped per symbol. */
+/** Indices every run refreshes: the nudge engine compares the day's market move with the user's. */
+export const BASE_SYMBOLS = ['NIFTY50', 'SENSEX'];
+
+/** Fills market_quotes for the base indices and every symbol an active alert rule watches. Failures are skipped per symbol. */
 export async function refreshQuotes(env: Env, f: typeof fetch = fetch): Promise<{ updated: number; failed: number }> {
   const { results } = await env.DB.prepare(
     `SELECT DISTINCT json_extract(rule, '$.symbol') AS symbol FROM alerts
      WHERE status = 'active' AND json_valid(rule) AND json_extract(rule, '$.symbol') IS NOT NULL`,
   ).all<{ symbol: string }>();
   let updated = 0, failed = 0;
-  for (const { symbol } of results) {
+  const symbols = [...new Set([...BASE_SYMBOLS, ...results.map((r) => String(r.symbol))])].map((symbol) => ({ symbol }));
+  for (const { symbol } of symbols) {
     const q = await (isSchemeCode(String(symbol)) ? fetchNav(String(symbol), f) : fetchMarket(String(symbol), f)).catch(() => null);
     if (!q) { failed++; continue; }
     await env.DB.prepare(

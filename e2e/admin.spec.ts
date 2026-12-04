@@ -8,7 +8,7 @@ test('admin: stats, conversation review, users and waitlist', async ({ page }) =
   await settled(page);
   for (const l of ['Users', 'Waiting', 'Conversations', 'Last 7 days']) await expect(page.getByText(l, { exact: true }).first()).toBeVisible();
   await expect(page.getByText('—', { exact: true })).toHaveCount(0);
-  await page.locator('a[href^="#/admin/review/cnv_"]').first().click();
+  await page.locator('a[href^="#/admin/review/cnv_"]').filter({ hasNotText: /(^|\D)0 (msgs|messages)/ }).first().click();
   await settled(page);
   await expect(page.locator('ol li').first()).toBeVisible();
 
