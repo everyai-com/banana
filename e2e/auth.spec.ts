@@ -21,6 +21,9 @@ test('priya signs in, sees her portfolio, and signs out', async ({ page }) => {
   await page.getByLabel('Email').fill(PRIYA);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  // Signing in lands on the voice-first Home.
+  await expect(page.getByRole('button', { name: 'Talk to Banana' })).toBeVisible();
+  await page.goto('/#/overview');
   await expect(page.getByRole('heading', { name: 'Your portfolio' })).toBeVisible();
   await settled(page);
   await expect(page.getByText('Current value', { exact: true })).toBeVisible();

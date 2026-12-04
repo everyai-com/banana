@@ -1,33 +1,37 @@
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource/instrument-serif/latin-400-italic.css";
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
 @import "tailwindcss";
 
 /* Dark mode follows <html data-theme="dark">, which theme.ts sets from the saved choice or the OS. */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /*
-  Banana design tokens.
-  Warm paper, deep ink, banana yellow as the one accent. Gains green, losses red, never yellow.
-  Every colour is a CSS variable so [data-theme=dark] can re-step it; components never use raw hex.
+  Banana design tokens, round 2 (Gen Z India). Designed in Doop: https://doop.design/c/6GD37WksFw
+  Dark-first: a near-black ground with banana yellow as the one loud accent, and a lilac "pop" for small wins and research.
+  Light re-steps every token. Gains green, losses red, never yellow. Components never use raw hex.
 */
 @theme {
-  /* Surfaces */
+  /* Surfaces (light) */
   --color-paper: #FBF8F1;        /* app canvas */
   --color-card: #FFFFFF;         /* raised surface */
-  --color-sunken: #F4F0E5;       /* wells, table heads, inputs at rest */
-  --color-hero: #15130E;         /* the one always-dark surface (portfolio hero, landing bands) */
+  --color-sunken: #F3EFE4;       /* wells, chips at rest, inputs */
+  --color-hero: #141210;         /* the always-dark stage (call orb, portfolio hero, landing bands) */
   /* Ink */
-  --color-ink: #1A1813;
-  --color-ink-2: #5A5547;
-  --color-ink-3: #7A7462;
+  --color-ink: #141310;
+  --color-ink-2: #57534A;
+  --color-ink-3: #77715F;
   --color-line: #ECE6D6;
   --color-line-strong: #DCD4BF;
   /* Accent */
-  --color-banana: #FFD23F;
-  --color-banana-soft: #FFF4CC;
+  --color-banana: #FFD43B;
+  --color-banana-soft: #FFF3C4;
   --color-banana-deep: #8A6400;  /* banana-coloured text on light surfaces */
+  --color-on-banana: #141310;    /* text on banana, both themes */
+  --color-pop: #6D4AE0;          /* second voice: thesis, badges, small wins */
+  --color-pop-soft: #EEE8FF;
   /* Polarity */
-  --color-gain: #17804A;
+  --color-gain: #14814B;
   --color-gain-soft: #E3F3E8;
   --color-loss: #C4362C;
   --color-loss-soft: #FBE8E5;
@@ -36,55 +40,63 @@
   --color-c-other: #A39C88;
 
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
 
-  /* Type scale (px): 12 13 15 17 20 26 34 44 60 */
+  /* Type scale (px): 11 12 13 15 17 20 26 34 44 60 */
   --text-2xs: 11px; --text-2xs--line-height: 14px;
   --text-xs: 12px; --text-xs--line-height: 16px;
   --text-sm: 13px; --text-sm--line-height: 18px;
   --text-base: 15px; --text-base--line-height: 22px;
   --text-lg: 17px; --text-lg--line-height: 24px;
   --text-xl: 20px; --text-xl--line-height: 26px;
-  --text-2xl: 26px; --text-2xl--line-height: 32px;
-  --text-3xl: 34px; --text-3xl--line-height: 40px;
-  --text-4xl: 44px; --text-4xl--line-height: 48px;
-  --text-5xl: 60px; --text-5xl--line-height: 62px;
+  --text-2xl: 26px; --text-2xl--line-height: 30px;
+  --text-3xl: 34px; --text-3xl--line-height: 36px;
+  --text-4xl: 44px; --text-4xl--line-height: 46px;
+  --text-5xl: 60px; --text-5xl--line-height: 60px;
 
-  --radius-card: 22px;
-  --shadow-card: 0 1px 0 rgba(26, 24, 19, 0.03), 0 1px 3px rgba(26, 24, 19, 0.04);
-  --shadow-pop: 0 1px 2px rgba(26, 24, 19, 0.06), 0 12px 32px -8px rgba(26, 24, 19, 0.18);
+  --radius-card: 24px;
+  --shadow-card: 0 1px 0 rgba(20, 19, 16, 0.03), 0 1px 3px rgba(20, 19, 16, 0.04);
+  --shadow-pop: 0 1px 2px rgba(20, 19, 16, 0.06), 0 12px 32px -8px rgba(20, 19, 16, 0.18);
+  --shadow-glow: 0 10px 30px -8px rgba(255, 212, 59, 0.6);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --animate-rise: rise 520ms var(--ease-out) both;
   --animate-fade: fade 360ms ease-out both;
-  --animate-pop: pop 380ms var(--ease-spring) both;
+  --animate-pop: pop 420ms var(--ease-spring) both;
+  --animate-breathe: breathe 3.6s ease-in-out infinite;
+  --animate-sheet: sheet 480ms var(--ease-out) both;
 
-  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+  @keyframes pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+  @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+  @keyframes sheet { from { opacity: 0; transform: translateY(24px) scale(0.98); } to { opacity: 1; transform: none; } }
 }
 
 [data-theme=dark] {
   color-scheme: dark;
-  --color-paper: #0D0C09;
-  --color-card: #17150F;
-  --color-sunken: #1F1C15;
-  --color-hero: #1B1812;
-  --color-ink: #F5F0E2;
-  --color-ink-2: #BDB5A0;
-  --color-ink-3: #8F8873;
-  --color-line: #29251C;
-  --color-line-strong: #3A3529;
-  --color-banana: #FFD23F;
-  --color-banana-soft: #2A2311;
+  --color-paper: #0B0B0D;
+  --color-card: #151518;
+  --color-sunken: #1E1E22;
+  --color-hero: #111113;
+  --color-ink: #F6F4EE;
+  --color-ink-2: #B4B1A8;
+  --color-ink-3: #8C897F;
+  --color-line: #26262B;
+  --color-line-strong: #36363C;
+  --color-banana: #FFD43B;
+  --color-banana-soft: #2B2510;
   --color-banana-deep: #FFD86A;
-  --color-gain: #41D08A;
-  --color-gain-soft: #10281B;
-  --color-loss: #FF6E62;
-  --color-loss-soft: #301512;
-  /* validated dark steps on #17150F */
+  --color-pop: #B69CFF;
+  --color-pop-soft: #221B38;
+  --color-gain: #3DDC84;
+  --color-gain-soft: #0F2A1B;
+  --color-loss: #FF6B5E;
+  --color-loss-soft: #321512;
+  /* validated dark steps (on #17150F; the round-2 card #151518 is within 2 L* of it) */
   --color-c1: #C29100; --color-c2: #4C8DF0; --color-c3: #D9692F; --color-c4: #1FAF86; --color-c5: #9A80F2; --color-c6: #E25F9A;
   --color-c-other: #6E685A;
   --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.02);
@@ -92,7 +104,7 @@
 }
 
 /* Height of the phone bottom nav (App.tsx), so sticky things like the chat composer sit above it. */
-:root { --bottom-nav-h: calc(65px + env(safe-area-inset-bottom)); }
+:root { --bottom-nav-h: calc(63px + env(safe-area-inset-bottom)); } /* Shell.tsx TabBar: 62px row + 1px border */
 @media (min-width: 64rem) { :root { --bottom-nav-h: 0px; } }
 
 @layer base {
@@ -109,7 +121,9 @@
 }
 
 @utility num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-@utility display { font-weight: 640; letter-spacing: -0.035em; }
+@utility display { font-family: var(--font-display); font-weight: 760; letter-spacing: -0.035em; font-variation-settings: "opsz" 72; }
+/* Big money figures: display face, tabular digits. */
+@utility figure { font-family: var(--font-display); font-weight: 780; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; font-variation-settings: "opsz" 96; }
 @utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
 /* Stagger children in: give a parent .stagger and each direct child rises a beat after the last. */
 @utility stagger {
@@ -119,7 +133,11 @@
   & > *:nth-child(n+6) { animation-delay: 250ms; }
 }
 /* Press feedback for anything tappable. */
-@utility press { transition: transform 160ms var(--ease-out), background-color 160ms, color 160ms, border-color 160ms, opacity 160ms; &:active:not(:disabled) { transform: scale(0.97); } }
+@utility press { transition: transform 220ms var(--ease-spring), background-color 160ms, color 160ms, border-color 160ms, opacity 160ms, box-shadow 200ms; &:active:not(:disabled) { transform: scale(0.95); transition-duration: 90ms; } }
+/* Cards that lift a touch under the pointer and squish when pressed. */
+@utility lift { transition: transform 260ms var(--ease-spring), box-shadow 260ms, border-color 200ms; @media (hover: hover) { &:hover { transform: translateY(-2px); box-shadow: var(--shadow-pop); } } &:active { transform: scale(0.985); transition-duration: 90ms; } }
+/* Small uppercase label used across cards. */
+@utility eyebrow { font-size: 11px; line-height: 14px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
 
 /* Skeleton shimmer */
 .skeleton {
@@ -134,6 +152,16 @@
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0.08; mix-blend-mode: overlay; border-radius: inherit;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+
+/* The call orb: banana sphere with soft halo rings. */
+.orb {
+  background: radial-gradient(circle at 35% 30%, #FFF1A8, var(--color-banana) 45%, #E0A800 100%);
+  box-shadow: 0 0 0 14px rgba(255, 212, 59, 0.1), 0 0 0 30px rgba(255, 212, 59, 0.05), 0 30px 60px -10px rgba(255, 212, 59, 0.5);
+}
+.halo { background: radial-gradient(closest-side, rgba(255, 212, 59, 0.3), transparent); }
+
+/* Confetti burst for small wins. */
+@keyframes confetti { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }

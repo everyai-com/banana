@@ -19,7 +19,7 @@ export function Goals() {
   const overall = total.t ? (total.c / total.t) * 100 : 0;
   return (
     <div>
-      <PageHead title="Goals and plans" sub="What you're saving for, and what it takes to get there." />
+      <PageHead eyebrow={<span className="eyebrow text-banana-deep">🎯 Goals</span>} title="Goals and plans" sub="What you're saving for, and what it takes to get there. Hit a milestone, flex a little." />
       {!data ? (
         <div className="space-y-5"><Skeleton className="h-32" /><div className="grid gap-4 md:grid-cols-2"><Skeleton className="h-64" /><Skeleton className="h-64" /></div></div>
       ) : !data.length ? (
@@ -30,7 +30,7 @@ export function Goals() {
           <Card className="animate-rise flex flex-wrap items-center gap-6 sm:gap-10">
             <Ring value={overall} size={88} stroke={8}><span className="num font-semibold">{Math.round(overall)}%</span></Ring>
             <div className="min-w-0"><p className="text-sm text-ink-3">Saved across {data.length} goals</p>
-              <p className="num text-3xl display mt-0.5">{compactInr(total.c)} <span className="text-ink-3 text-lg font-medium tracking-normal">of {compactInr(total.t)}</span></p></div>
+              <p className="figure text-4xl mt-0.5">{compactInr(total.c)} <span className="text-ink-3 text-lg font-medium tracking-normal">of {compactInr(total.t)}</span></p></div>
             <div className="sm:ml-auto"><p className="text-sm text-ink-3">Going in every month</p><p className="num text-xl font-semibold mt-0.5">{inr(total.sip)}</p></div>
           </Card>
           <div className="grid gap-4 md:grid-cols-2 stagger">
@@ -43,8 +43,8 @@ export function Goals() {
                     <div className="flex-1 min-w-0"><p className="font-semibold truncate">{g.name}</p><p className="text-xs text-ink-3">By {day(g.target_date)} · {PRIORITY[g.priority]} priority</p></div>
                     {p.onTrack != null && <Pill className="normal-case" tone={p.onTrack ? 'gain' : 'banana'}>{p.onTrack ? 'On track' : 'Needs more'}</Pill>}
                   </div>
-                  <div className="flex items-baseline justify-between mb-2"><span className="num text-2xl display">{compactInr(g.current_paise)}</span><span className="num text-sm text-ink-3">of {compactInr(g.target_paise)} · {Math.round(done)}%</span></div>
-                  <Progress value={done} tone={done >= 100 ? 'gain' : 'banana'} />
+                  <div className="flex items-baseline justify-between mb-2"><span className="figure text-3xl">{compactInr(g.current_paise)}</span><span className="num text-sm text-ink-3">of {compactInr(g.target_paise)} · {Math.round(done)}%</span></div>
+                  <Milestones value={done} />
                   <dl className="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-line text-sm">
                     <div><dt className="text-xs text-ink-3">Monthly SIP</dt><dd className="num font-semibold mt-0.5">{inr(g.monthly_sip_paise)}</dd></div>
                     <div><dt className="text-xs text-ink-3">Needed / mo</dt><dd className={`num font-semibold mt-0.5 ${p.onTrack === false ? 'text-banana-deep' : ''}`}>{p.need != null ? inr(p.need) : '—'}</dd></div>
@@ -57,6 +57,22 @@ export function Goals() {
           <p className="text-xs text-ink-3">“Needed / mo” assumes no returns, so it errs on the safe side. Educational, not investment advice.</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Progress with milestone stops at 25/50/75/100%: passed stops light up. */
+function Milestones({ value }: { value: number }) {
+  const v = Math.max(0, Math.min(100, value));
+  return (
+    <div className="relative pt-1 pb-6">
+      <Progress value={v} tone={v >= 100 ? 'gain' : 'banana'} className="h-2.5" />
+      {[25, 50, 75, 100].map((m) => (
+        <span key={m} className="absolute top-0 -translate-x-1/2 flex flex-col items-center" style={{ left: `${m === 100 ? 98 : m}%` }}>
+          <span className={`h-[18px] w-[18px] rounded-full grid place-items-center text-[9px] ring-2 ring-card ${v >= m ? 'bg-banana text-on-banana' : 'bg-sunken text-ink-3'}`}>{v >= m ? '✓' : ''}</span>
+          <span className={`text-[10px] mt-1 num font-semibold ${v >= m ? 'text-ink' : 'text-ink-3'}`}>{m === 100 ? '🏁' : `${m}%`}</span>
+        </span>
+      ))}
     </div>
   );
 }

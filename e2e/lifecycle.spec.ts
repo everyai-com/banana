@@ -14,14 +14,18 @@ test('a new user signs up, onboards, uses the Vault, and deletes the account', a
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Agree and continue' }).click();
 
-  await expect(page.getByRole('heading', { name: 'How do you feel about risk?' })).toBeVisible();
-  await page.getByText('Growth first').click();
-  await page.getByRole('button', { name: 'Go to my dashboard' }).click();
+  // Conversational onboarding: Banana asks, you tap a reply.
+  await expect(page.getByText(/Quick vibe check/)).toBeVisible();
+  await page.getByRole('button', { name: /Aur khareed lunga/ }).click();
+  await page.getByRole('button', { name: 'Abhi kuch nahi' }).click();
+  await page.getByRole('button', { name: 'Baad mein' }).click();
+  await expect(page.getByRole('button', { name: 'Talk to Banana' })).toBeVisible();
 
   // Empty states, not blank cards.
+  await page.goto('/#/overview');
   await expect(page.getByRole('heading', { name: 'Your portfolio' })).toBeVisible();
   await settled(page);
-  await expect(page.getByText("Let's get your money in one place.")).toBeVisible();
+  await expect(page.getByText('Sab paisa, ek jagah.')).toBeVisible();
   await expect(page.getByText(/No goals yet/)).toBeVisible();
   await expect(page.getByText(/Your calls and chats with Banana show up here/)).toBeVisible();
   await expect(page.getByText(/Nothing on watch/)).toBeVisible();

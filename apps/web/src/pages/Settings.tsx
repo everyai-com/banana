@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Blocks, Download, Share, Shield } from 'lucide-react';
+import { Bell, Blocks, Download, Lightbulb, MessageCircle, Share, Shield, Sparkles } from 'lucide-react';
 import { Api, inr, when, type Me, type VaultItem } from '../api';
 import { useInstall } from '../InstallPrompt';
 import { ThemeSwitch } from '../ThemeSwitch';
-import { Button, Card, CardHead, Empty, ErrorNote, Field, PageHead, Pill, Skeleton, Toggle, useLoad } from '../ui';
+import { Button, Card, CardHead, Empty, ErrorNote, Field, Pill, Skeleton, Toggle, useLoad } from '../ui';
 
 const CONSENTS = [
   ['nudges', 'Banana reaches out first (nudges)'], ['call_recording', 'Call recording and transcripts'], ['memory', 'Long-term memory'], ['whatsapp_messages', 'WhatsApp messages'], ['marketing', 'Product updates'],
@@ -27,10 +27,15 @@ export function Settings({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const inst = useInstall();
   return (
     <div>
-      <PageHead title="Vault and settings" sub="Your data, your call." action={<Button variant="outline" onClick={onLogout}>Sign out</Button>} />
-      <nav className="lg:hidden grid grid-cols-2 gap-2 mb-4">
-        <a href="#/apps" className="rounded-xl border border-line bg-card h-11 px-4 flex items-center gap-2 text-sm font-medium"><Blocks size={16} />Connected apps</a>
-        {me.role === 'admin' && <a href="#/admin" className="rounded-xl border border-line bg-card h-11 px-4 flex items-center gap-2 text-sm font-medium"><Shield size={16} />Admin</a>}
+      <header className="flex items-center gap-4 mb-6 sm:mb-8 animate-rise">
+        <span className="grid place-items-center h-16 w-16 rounded-full bg-banana text-on-banana display text-2xl shrink-0">{me.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
+        <div className="min-w-0 flex-1"><h1 className="display text-3xl sm:text-4xl truncate">{me.name.split(' ')[0]}</h1><p className="text-sm text-ink-2 truncate">Your data, your call.</p></div>
+        <Button variant="outline" className="rounded-full" onClick={onLogout}>Sign out</Button>
+      </header>
+      <nav className="lg:hidden grid grid-cols-2 gap-2 mb-5 stagger">
+        {[['#/calls', <MessageCircle size={18} />, 'Calls & chats'], ['#/alerts', <Bell size={18} />, 'Alerts'], ['#/thesis', <Lightbulb size={18} />, 'Research'], ['#/apps', <Blocks size={18} />, 'Connected apps'],
+          ...(me.role === 'admin' ? [['#/admin', <Shield size={18} />, 'Admin']] : []), ['#/wrapped', <Sparkles size={18} />, 'Wrapped']].map(([href, icon, label]) => (
+          <a key={href as string} href={href as string} className="press lift rounded-2xl border border-line bg-card h-14 px-4 flex items-center gap-2.5 text-sm font-semibold">{icon}{label}</a>))}
       </nav>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -65,7 +70,7 @@ export function Settings({ me, onLogout }: { me: Me; onLogout: () => void }) {
           )}
         </Card>
         <Card>
-          <CardHead title="Appearance" sub="Dark mode follows your phone unless you pick one." />
+          <CardHead title="Appearance" sub="Dark by default. Pick light, or follow your phone." />
           <ThemeSwitch />
         </Card>
         <Card>

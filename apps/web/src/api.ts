@@ -100,6 +100,7 @@ export const Api = {
   summary: () => api<Summary>('/v1/portfolio/summary'),
   holdings: () => items<Holding>('/v1/holdings'),
   goals: () => items<GoalFull>('/v1/goals'),
+  addGoal: (g: { name: string; category: string; target_paise: number; target_date?: string; monthly_sip_paise?: number }) => api<GoalFull>('/v1/goals', { method: 'POST', json: g }),
   conversations: (channel?: string) => items<ConversationFull>(`/v1/conversations${channel ? `?channel=${channel}` : ''}`),
   conversation: (id: string) => api<ConversationFull & { messages: Message[] }>(`/v1/conversations/${id}`),
   alerts: () => items<Alert>('/v1/alerts'),

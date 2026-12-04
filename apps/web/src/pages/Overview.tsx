@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ArrowUpRight, Banknote, Bell, Bitcoin, Briefcase, CandlestickChart, Coins, Landmark, Layers, MessageCircle, Phone, PieChart, PiggyBank, ScrollText, Target, TrendingDown, TrendingUp, Umbrella, Wallet } from 'lucide-react';
+import { ArrowUpRight, Sparkles, Banknote, Bell, Bitcoin, Briefcase, CandlestickChart, Coins, Landmark, Layers, MessageCircle, Phone, PieChart, PiggyBank, ScrollText, Target, TrendingDown, TrendingUp, Umbrella, Wallet } from 'lucide-react';
 import { Api, CHANNEL_LABEL, compactInr, convTitle, inr, pct, when, type Holding, type Me } from '../api';
 import { PnlBars, SplitBar } from '../charts';
 import { Insights } from '../insights/Insights';
 import { InstallBanner } from '../InstallPrompt';
-import { NudgeCard } from '../nudges/NudgeCard';
-import { ASSET_LABEL, Card, CardHead, Donut, Empty, LinkButton, Pill, Progress, Segmented, SkLine, Skeleton, assetColors, cx, useCountUp, useLoad } from '../ui';
+import { useVoice } from '../voice/VoiceProvider';
+import { ASSET_LABEL, Button, Card, CardHead, Donut, Empty, LinkButton, Pill, Progress, Segmented, SkLine, Skeleton, assetColors, cx, useCountUp, useLoad } from '../ui';
 
 const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', web: 'In app', email: 'Email', sms: 'SMS', push: 'Push' };
 const value = (h: Holding) => h.quantity * (h.last_price_paise ?? h.avg_cost_paise);
@@ -33,12 +33,14 @@ export function Overview({ me }: { me: Me }) {
   return (
     <div className="space-y-5 sm:space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 animate-rise">
-        <div><p className="text-ink-2 text-sm">{greet}, {me.name.split(' ')[0]}</p><h1 className="text-2xl sm:text-3xl display mt-0.5">Your portfolio</h1></div>
-        <span className="hidden sm:block"><LinkButton href="#/calls/new" variant="outline"><MessageCircle size={16} />Ask Banana</LinkButton></span>
+        <div><p className="text-ink-2 text-sm">{greet}, {me.name.split(' ')[0]}</p><h1 className="text-3xl sm:text-4xl display mt-0.5">Your portfolio</h1></div>
+        <div className="flex gap-2">
+          <span className="hidden sm:block"><LinkButton href="#/calls/new" variant="outline" className="rounded-full"><MessageCircle size={16} />Ask Banana</LinkButton></span>
+          {!empty && <LinkButton href="#/wrapped" variant="banana" className="rounded-full h-10 shadow-[var(--shadow-glow)]"><Sparkles size={15} />Wrapped</LinkButton>}
+        </div>
       </header>
 
       {/* What Banana noticed today (or the nudge a push notification opened, #/nudge/<id>). */}
-      <NudgeCard />
 
       <InstallBanner />
 
@@ -158,12 +160,12 @@ export function Overview({ me }: { me: Me }) {
 function Hero({ s, holdings, sips }: { s: { value_paise: number; invested_paise: number; pnl_paise: number; pnl_pct: number }; holdings?: number; sips: number }) {
   const v = useCountUp(s.value_paise), up = s.pnl_paise >= 0;
   return (
-    <section className="grain relative overflow-hidden rounded-[var(--radius-card)] bg-hero text-white p-6 sm:p-7 ring-1 ring-white/5 shadow-[var(--shadow-pop)]">
-      <div aria-hidden className="absolute -right-24 -top-28 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgba(255,210,63,.28),transparent)]" />
+    <section className="grain relative overflow-hidden rounded-[32px] bg-hero text-white p-6 sm:p-8 ring-1 ring-white/5 shadow-[var(--shadow-pop)]">
+      <div aria-hidden className="absolute -right-24 -top-28 h-80 w-80 rounded-full bg-[radial-gradient(closest-side,rgba(255,212,59,.32),transparent)]" />
       <div aria-hidden className="absolute right-6 top-6 opacity-[.07] text-[120px] leading-none select-none hidden sm:block">₹</div>
       <div className="relative">
         <p className="text-white/55 text-sm">Current value</p>
-        <p className="num text-[40px] sm:text-[52px] font-semibold tracking-[-0.04em] leading-[1.05] mt-1">{inr(Math.round(v))}</p>
+        <p className="figure text-[44px] sm:text-[60px] leading-[1] mt-2">{inr(Math.round(v))}</p>
         <div className="flex flex-wrap items-center gap-2.5 mt-3">
           <span className={cx('num inline-flex items-center gap-1.5 rounded-full px-2.5 h-7 text-sm font-semibold', up ? 'bg-[#4ADE80]/15 text-[#7FE8A8]' : 'bg-[#FF6E62]/15 text-[#FF9C93]')}>
             {up ? <TrendingUp size={15} /> : <TrendingDown size={15} />}{up ? '+' : '−'}{inr(Math.abs(s.pnl_paise))} · {pct(s.pnl_pct)}</span>
@@ -182,15 +184,16 @@ function Hero({ s, holdings, sips }: { s: { value_paise: number; invested_paise:
 }
 
 function Onboard() {
+  const v = useVoice();
   return (
     <section className="grain relative overflow-hidden rounded-[var(--radius-card)] bg-hero text-white p-7 sm:p-10 animate-rise">
       <div aria-hidden className="absolute -right-16 -bottom-24 h-80 w-80 rounded-full bg-[radial-gradient(closest-side,rgba(255,210,63,.3),transparent)]" />
       <img src="/banana.svg" alt="" aria-hidden className="absolute right-6 bottom-6 h-28 w-28 -rotate-12 opacity-90 hidden sm:block" />
       <div className="relative max-w-[46ch]">
-        <h2 className="text-2xl sm:text-3xl display">Let's get your money in one place.</h2>
-        <p className="mt-2 text-white/60">Call Banana and tell it what you hold: funds, stocks, FDs, PPF, gold. It builds your portfolio as you talk.</p>
+        <h2 className="text-3xl sm:text-4xl display">Sab paisa, ek jagah.</h2>
+        <p className="mt-2 text-white/60">Call Banana and just say what you hold: funds, stocks, FDs, PPF, gold. It builds your portfolio while you talk.</p>
         <div className="mt-6 flex flex-wrap gap-2">
-          <LinkButton variant="banana" href="#/calls"><Phone size={16} />Call Banana</LinkButton>
+          <Button variant="banana" className="rounded-full" onClick={() => v.start('Main apne investments batana chahta hoon. Ek ek karke poochho.')}><Phone size={16} />Tell Banana on a call</Button>
           <LinkButton href="#/calls/new" className="bg-white/10 text-white hover:bg-white/15"><MessageCircle size={16} />Chat instead</LinkButton>
         </div>
       </div>
@@ -211,7 +214,7 @@ const AssetMark = ({ type, color }: { type: string; color?: string }) => {
     </span>
   );
 };
-const Stat = ({ label, v }: { label: string; v: string }) => <div><p className="text-white/45 text-xs">{label}</p><p className="num font-semibold mt-1 text-[15px]">{v}</p></div>;
+const Stat = ({ label, v }: { label: string; v: string }) => <div><p className="text-white/45 text-xs">{label}</p><p className="figure mt-1 text-lg">{v}</p></div>;
 const SeeAll = ({ href, label = 'See all' }: { href: string; label?: string }) =>
   <a href={href} className="press inline-flex items-center gap-0.5 text-xs font-medium text-ink-2 hover:text-ink rounded-full px-2 h-7 -mr-2 hover:bg-sunken">{label}<ArrowUpRight size={13} /></a>;
 const Mini = ({ icon, text }: { icon: React.ReactNode; text: string }) =>
