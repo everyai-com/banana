@@ -91,6 +91,10 @@
   --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 16px 40px -8px rgba(0, 0, 0, 0.7);
 }
 
+/* Height of the phone bottom nav (App.tsx), so sticky things like the chat composer sit above it. */
+:root { --bottom-nav-h: calc(65px + env(safe-area-inset-bottom)); }
+@media (min-width: 64rem) { :root { --bottom-nav-h: 0px; } }
+
 @layer base {
   html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; }
   body {
