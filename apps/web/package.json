@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "better-auth": "^1.7.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "ultravox-client": "^0.6.0"

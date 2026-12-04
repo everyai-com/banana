@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Api, session } from '../api';
+import { Api } from '../api';
 import { Button, ErrorNote, Field, Toggle, cx } from '../ui';
 
 const OPTIONAL = [
@@ -42,7 +42,7 @@ function Login({ onDone }: { onDone: () => void }) {
   return (
     <form className="space-y-4" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setErr('');
-      try { session.set((await Api.login(email, password)).token); onDone(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+      try { await Api.login(email, password); onDone(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
     }}>
       <div className="mb-6"><h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2><p className="text-ink-2 text-sm mt-1">Sign in to see your money.</p></div>
       <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -65,7 +65,7 @@ function Signup({ onDone }: { onDone: () => void }) {
   async function create() {
     setBusy(true); setErr('');
     try {
-      session.set((await Api.signup(f)).token);
+      await Api.signup(f);
       await Promise.all(Object.entries(opt).map(([p, g]) => Api.setConsent(p, g)));
       setStep(2);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }

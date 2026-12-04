@@ -1,4 +1,5 @@
 // Prints seed SQL for a demo user. Usage: npm run db:seed (local D1).
+// Passwords live in Better Auth's accounts table (provider 'credential').
 // Demo login: priya@banana.dev / banana123 (fictional person, no real personal data).
 import { webcrypto as crypto } from 'node:crypto';
 
@@ -16,7 +17,8 @@ const U = 'usr_demo_priya';
 
 // Re-runnable: removing the demo user cascades to all their rows.
 const out = ['PRAGMA foreign_keys = ON;', `DELETE FROM users WHERE id = '${U}';`, `DELETE FROM audit_log WHERE user_id = '${U}';`];
-out.push(ins('users', { id: U, email: 'priya@banana.dev', phone: '+919800000001', name: 'Priya Sharma', password_hash: await hash('banana123') }));
+out.push(ins('users', { id: U, email: 'priya@banana.dev', phone: '+919800000001', name: 'Priya Sharma', email_verified: 1 }));
+out.push(ins('accounts', { id: `acc_${U}`, user_id: U, account_id: U, provider_id: 'credential', password: await hash('banana123') }));
 out.push(ins('financial_profiles', { user_id: U, age: 29, city: 'Bengaluru', occupation: 'Software engineer',
   monthly_income_paise: R(150000), monthly_expense_paise: R(70000), dependents: 1, risk_profile: 'moderate',
   investment_horizon: 'long', tax_regime: 'new', experience: 'intermediate' }));
@@ -66,7 +68,8 @@ out.push(ins('audit_log', { id: 'aud_demo_0', user_id: U, actor: 'system', actio
 ].forEach(([channel, summary, at, dur], i) => out.push(ins('conversations', { id: `cnv_demo_${i + 1}`, user_id: U, channel, status: 'ended', summary, started_at: at, duration_sec: dur })));
 const A = 'usr_demo_admin';
 out.push(`DELETE FROM users WHERE id = '${A}';`, `DELETE FROM waitlist WHERE id LIKE 'wl_demo_%';`);
-out.push(ins('users', { id: A, email: 'admin@banana.dev', name: 'Banana Admin', role: 'admin', password_hash: await hash('banana123') }));
+out.push(ins('users', { id: A, email: 'admin@banana.dev', name: 'Banana Admin', role: 'admin', email_verified: 1 }));
+out.push(ins('accounts', { id: `acc_${A}`, user_id: A, account_id: A, provider_id: 'credential', password: await hash('banana123') }));
 [['arjun@example.com', 'Arjun', 'landing', 'waiting'], ['meera@example.com', 'Meera', 'referral', 'invited'], ['kabir@example.com', 'Kabir', 'landing', 'waiting'], ['zoya@example.com', 'Zoya', 'twitter', 'joined']]
   .forEach(([email, name, source, status], i) => out.push(ins('waitlist', { id: `wl_demo_${i}`, email, name, source, status })));
 console.log(out.join('\n'));
