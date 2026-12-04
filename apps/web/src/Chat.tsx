@@ -143,7 +143,7 @@ function TurnView({ turn: t }: { turn: Turn }) {
 }
 
 const Dots = () => (
-  <span className="flex gap-1 py-1" aria-label="Banana is thinking">
+  <span className="flex gap-1 py-1" aria-label="Banana is typing">
     {[0, 150, 300].map((d) => <span key={d} className="h-1.5 w-1.5 rounded-full bg-ink-3 animate-bounce" style={{ animationDelay: `${d}ms` }} />)}
   </span>
 );
