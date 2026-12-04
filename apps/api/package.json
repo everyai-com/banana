@@ -8,7 +8,8 @@
     "db:migrate": "wrangler d1 migrations apply banana --local",
     "db:seed": "node scripts/seed.mjs > .wrangler/seed.sql && wrangler d1 execute banana --local --file .wrangler/seed.sql",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "eval": "vitest run -c vitest.evals.config.ts"
   },
   "dependencies": {
     "hono": "^4.13.23",
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261202.1",
+    "@types/node": "^24.19.4",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.171.0"

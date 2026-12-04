@@ -4,6 +4,7 @@ import type { Actor, AppEnv, Env } from '../types';
 import { body, fail } from '../lib/http';
 import { b64, safeEqual } from '../lib/crypto';
 import { systemPrompt } from './prompt';
+import { DISCLAIMER, fallback, INJECTION, review, type Violation } from './policy';
 import { jsonSchema, runTool, TOOLS, toolArgs, type ApiCall } from './tools';
 
 /** The API app, set by index.ts, so the agent calls the same routes (guards, audit, consent) in-process. */
@@ -131,9 +132,9 @@ export const agent = new Hono<AppEnv>()
     const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api);
     await api(`/v1/conversations/${convId}/messages`, {
       method: 'POST',
-      json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text }],
+      json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text, ...(reply.violations.length ? { metadata: { reviewed: reply.violations } } : {}) }],
     });
-    return c.json({ conversation_id: convId, reply: reply.text });
+    return c.json({ conversation_id: convId, reply: reply.text, ...(reply.violations.length ? { reviewed: reply.violations } : {}) });
   });
 
 /** Tool webhook for Ultravox (public, authenticated by the per-call X-Tool-Token). */
@@ -145,14 +146,21 @@ export const agentTools = new Hono<AppEnv>().post('/:name', async (c) => {
   return c.json(result as object);
 });
 
-/** One chat turn against an OpenAI-compatible chat completions API, running tools until the model answers. */
-async function chatTurn(env: Env, system: string, messages: { role: string; content: string }[], api: ApiCall) {
+/**
+ * One chat turn against an OpenAI-compatible chat completions API, running tools until the model answers.
+ * The draft answer is then reviewed (src/agent/policy.ts) and replaced with a safe reply if it breaks a rule.
+ */
+export async function chatTurn(env: Env, system: string, messages: { role: string; content: string }[], api: ApiCall) {
   if (!env.CHAT_API_KEY) throw fail(400, 'Chat is not configured (CHAT_API_KEY)');
   const url = `${(env.CHAT_API_URL || 'https://api.openai.com/v1').replace(/\/$/, '')}/chat/completions`;
   const tools = TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: jsonSchema(t) } }));
   const convo: any[] = [{ role: 'system', content: system }, ...messages];
   const used: { role: 'tool'; content: string; tool_name: string }[] = [];
-  for (let i = 0; i < 6; i++) {
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const userText = messages.at(-1)?.content ?? '';
+  let untrusted = INJECTION.test(userText);
+  let draft: string | undefined;
+  for (let i = 0; i < 6 && draft === undefined; i++) {
     const r = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.CHAT_API_KEY}`, 'Content-Type': 'application/json' },
@@ -160,15 +168,22 @@ async function chatTurn(env: Env, system: string, messages: { role: string; cont
     });
     if (!r.ok) throw new Error(`Chat model ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const msg = ((await r.json()) as any).choices?.[0]?.message;
-    if (!msg?.tool_calls?.length) return { text: String(msg?.content ?? ''), tools: used };
+    if (!msg?.tool_calls?.length) { draft = String(msg?.content ?? ''); break; }
     convo.push(msg);
     for (const call of msg.tool_calls) {
       let args: Record<string, unknown> = {};
       try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* model sent bad JSON */ }
-      const out = JSON.stringify(await runTool(call.function.name, args, api, 'chat'));
+      calls.push({ name: call.function.name, args });
+      const out = JSON.stringify(await runTool(call.function.name, args, api, 'chat', { untrusted }));
+      if (INJECTION.test(out)) untrusted = true;
       convo.push({ role: 'tool', tool_call_id: call.id, content: out });
       used.push({ role: 'tool', content: out.slice(0, 4000), tool_name: call.function.name });
     }
   }
-  return { text: "Sorry, I couldn't finish that. Could you ask again more simply?", tools: used };
+  if (draft === undefined) return { text: "Sorry, I couldn't finish that. Could you ask again more simply?", tools: used, calls, violations: [] as Violation[] };
+  const violations = review({ reply: draft, userText, sources: [system, used.map((u) => u.content)], toolCalls: calls });
+  let text = violations.length ? fallback(violations) : draft;
+  if (!violations.length && /\b(should i (?:buy|sell|invest|exit)|guarantee|assured|double my money)\b/i.test(userText) && !text.includes(DISCLAIMER))
+    text = `${text} ${DISCLAIMER}`;
+  return { text, tools: used, calls, violations };
 }

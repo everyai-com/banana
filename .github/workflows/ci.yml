@@ -1,0 +1,30 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: Typecheck, tests, evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24   # node:sqlite backs the in-memory D1 in tests
+          cache: npm
+      - run: npm ci
+      - name: Typecheck (api + web)
+        run: npm run typecheck
+      - name: Unit and compliance tests (consent, audit, deletion)
+        run: npm test
+      - name: Agent evals (mock model, no keys)
+        run: npm run eval
+      - name: Web build
+        run: npm run build
