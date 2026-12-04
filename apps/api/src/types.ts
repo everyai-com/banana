@@ -6,6 +6,8 @@ export interface Env {
   ULTRAVOX_API_KEY?: string;
   ULTRAVOX_MODEL?: string;
   ULTRAVOX_VOICE?: string;
+  /** US$ per voice minute, for turn_metrics (default 0.05). */
+  ULTRAVOX_USD_PER_MIN?: string;
   PUBLIC_API_URL?: string; // public origin Ultravox calls tools on
   CHAT_API_KEY?: string;   // Anthropic API key, for /v1/chat
   /** Effort for chat turns: low (default) | medium | high. Lower is faster and cheaper. */
