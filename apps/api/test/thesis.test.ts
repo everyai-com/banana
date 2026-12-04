@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { harness } from './helpers/app';
 import { researchFetch } from './helpers/research';
+import { installMocks, say } from '../evals/mock';
 import { parseScreener } from '../src/thesis/sources';
 import { checkText, verifyParagraph, verifyPoints } from '../src/thesis/verify';
 import { lagCutoff, resultsDue } from '../src/thesis/analyze';
@@ -282,6 +283,38 @@ describe('portfolio thesis', () => {
     expect((await h.call('DELETE', `/v1/thesis/holdings/${a.id}`, { token })).status).toBe(200);
     const other = await h.signup('ravi@example.com');
     expect((await h.call('PUT', `/v1/thesis/holdings/${a.id}`, { token: other.token, body: { reason: 'not mine' } })).status).toBe(404);
+  });
+});
+
+describe('FEATURE_THESIS', () => {
+  it('hides theses from regular users until it is on; admins, the demo account and beta emails see them', async () => {
+    const { h, token, userId } = await setup({}, { FEATURE_THESIS: undefined, THESIS_BETA_EMAILS: 'beta@example.com' });
+    expect((await h.call('POST', '/v1/thesis', { token, body: { query: 'RELIANCE' } })).status).toBe(404);
+    expect((await h.call('GET', '/v1/thesis', { token })).status).toBe(404);
+    expect((await h.call('GET', '/v1/auth/me', { token })).json.user.features).toEqual({ thesis: false });
+    h.rows(`UPDATE users SET role = 'admin' WHERE id = ?`, userId);
+    expect((await h.call('POST', '/v1/thesis', { token, body: { query: 'RELIANCE' } })).status).toBe(200);
+    expect((await h.call('GET', '/v1/auth/me', { token })).json.user.features).toEqual({ thesis: true });
+    const demo = await h.signup('priya@banana.dev');
+    expect((await h.call('GET', '/v1/thesis', { token: demo.token })).status).toBe(200);
+    const beta = await h.signup('beta@example.com');
+    expect((await h.call('GET', '/v1/thesis/portfolio', { token: beta.token })).status).toBe(200);
+    h.env.FEATURE_THESIS = 'true';
+    const anyone = await h.signup('ravi@example.com');
+    expect((await h.call('GET', '/v1/thesis', { token: anyone.token })).status).toBe(200);
+    h.env.FEATURE_THESIS = 'false';
+    expect((await h.call('GET', '/v1/thesis', { token })).status).toBe(404); // even for the admin
+  });
+
+  it('leaves the thesis tools and their prompt line out of chat for users without it', async () => {
+    const { h, token } = await setup({}, { FEATURE_THESIS: undefined });
+    const { seen } = installMocks({ steps: [say('Hi!')] });
+    const r = await h.call('POST', '/v1/chat', { token, body: { message: 'What do you think of Reliance?' } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const names = seen[0].tools.map((t: any) => t.name);
+    expect(names).toContain('get_portfolio');
+    expect(names).not.toContain('get_investment_thesis');
+    expect(seen[0].messages[0].content).not.toContain('get_investment_thesis');
   });
 });
 

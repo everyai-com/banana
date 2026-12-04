@@ -18,6 +18,7 @@ import type { AppEnv } from '../types';
 import { audit } from '../lib/audit';
 import { body, fail } from '../lib/http';
 import { buildThesis, getThesis, listTheses, NotFound, type ThesisEvent } from './engine';
+import { thesisEnabled } from './flag';
 import { deleteHoldingThesis, markReviewed, portfolioThesis, writeHoldingThesis } from './portfolio';
 
 const ask = z.object({
@@ -41,6 +42,11 @@ const notFound = (e: unknown) => {
 };
 
 export const thesis = new Hono<AppEnv>()
+  // Hidden (404, which the screens read as "nothing yet") unless FEATURE_THESIS lets this user in.
+  .use('*', async (c, next) => {
+    if (!(await thesisEnabled(c.env, c.get('auth').userId))) throw fail(404, 'Not found');
+    await next();
+  })
   .get('/', async (c) => c.json({ items: await listTheses(c.env, c.get('auth').userId) }))
   .post('/', async (c) => {
     const b = await body(c, ask);

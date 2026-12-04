@@ -8,7 +8,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { Env } from '../types';
 import { fail } from '../lib/http';
 import { citeFigures, DISCLAIMER, fallback, INJECTION, needsWholeReply, review, reviewPart, unsourcedIn, type Citation, type Violation } from './policy';
-import { jsonSchema, runTool, TOOLS, type ApiCall } from './tools';
+import { jsonSchema, runTool, TOOLS, type ApiCall, type ToolDef } from './tools';
 
 /** What the UI hears while a turn runs. */
 export type ChatEvent =
@@ -65,6 +65,8 @@ export interface TurnResult {
 
 export async function chatTurn(
   env: Env, system: string, history: { role: string; content: string }[], api: ApiCall, emit?: (e: ChatEvent) => void,
+  /** The tools this user has (feature flags can hide some). */
+  available: ToolDef[] = TOOLS,
 ): Promise<TurnResult> {
   if (!env.CHAT_API_KEY) throw fail(400, 'Chat is not configured (CHAT_API_KEY)');
   const t0 = Date.now();
@@ -75,7 +77,7 @@ export async function chatTurn(
     fetch: (input, init) => fetch(input, init), // the global at call time (Workers, and the eval mocks)
     maxRetries: 1,
   });
-  const tools: Anthropic.Tool[] = TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: jsonSchema(t) as Anthropic.Tool.InputSchema }));
+  const tools: Anthropic.Tool[] = available.map((t) => ({ name: t.name, description: t.description, input_schema: jsonSchema(t) as Anthropic.Tool.InputSchema }));
   const convo: Anthropic.MessageParam[] = history
     .filter((m) => m.role === 'user' || m.role === 'assistant')
     .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));

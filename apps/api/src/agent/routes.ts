@@ -9,7 +9,11 @@ import { executionCtx, type WaitUntil } from '../lib/audit';
 import { systemPrompt } from './prompt';
 import type { Violation } from './policy';
 import { chatTurn, type ChatEvent, type TurnResult } from './chat';
-import { runTool, TOOLS, toolArgs, type ApiCall } from './tools';
+import { runTool, TOOLS, toolArgs, type ApiCall, type ToolDef } from './tools';
+import { THESIS_TOOLS, thesisEnabled } from '../thesis/flag';
+
+/** The agent's tools for this user: thesis tools only where FEATURE_THESIS lets them in. */
+const toolsFor = (thesis: boolean): ToolDef[] => (thesis ? TOOLS : TOOLS.filter((t) => !THESIS_TOOLS.includes(t.name)));
 import { nudgeForCall } from '../nudges/routes';
 
 /** The API app, set by index.ts, so the agent calls the same routes (guards, audit, consent) in-process. */
@@ -62,8 +66,8 @@ async function ultravox(env: Env, path: string, init: RequestInit = {}) {
 }
 
 /** Ultravox temporary HTTP tools pointing back at /v1/agent-tools/:name. */
-function ultravoxTools(baseUrl: string, token: string) {
-  return TOOLS.map((t) => ({
+function ultravoxTools(baseUrl: string, token: string, tools: ToolDef[] = TOOLS) {
+  return tools.map((t) => ({
     temporaryTool: {
       modelToolName: t.name,
       description: t.description,
@@ -112,17 +116,18 @@ export const agent = new Hono<AppEnv>()
     const { userId } = c.get('auth');
     const api = apiFor(c.env, userId, 'agent:voice');
     // From a nudge's "Talk about it": Banana opens with the nudge's own line, and the agent knows why it called.
-    const [context, conv, nudge] = await Promise.all([
+    const [context, conv, nudge, thesis] = await Promise.all([
       api('/v1/context') as Promise<{ user?: { name?: string } }>,
       api('/v1/conversations', { method: 'POST', json: { channel: 'voice', ...(b.nudge_id ? { metadata: { nudge_id: b.nudge_id } } : {}) } }) as Promise<{ id: string }>,
       b.nudge_id ? nudgeForCall(c.env.DB, userId, b.nudge_id) : Promise.resolve(null),
+      thesisEnabled(c.env, userId),
     ]);
     const base = c.env.PUBLIC_API_URL || new URL(c.req.url).origin;
     const first = context.user?.name?.split(' ')[0];
     const call = await ultravox(c.env, '/calls', {
       method: 'POST',
       body: JSON.stringify({
-        systemPrompt: systemPrompt(context, 'voice') + (nudge ? `\n\n${nudge.prompt}` : ''),
+        systemPrompt: systemPrompt(context, 'voice', { thesis }) + (nudge ? `\n\n${nudge.prompt}` : ''),
         model: c.env.ULTRAVOX_MODEL || undefined, // Ultravox's current default (ultravox-v0.7)
         voice: c.env.ULTRAVOX_VOICE || DEFAULT_VOICE,
         firstSpeakerSettings: { agent: { text: nudge?.opener ?? `Hi${first ? ` ${first}` : ''}! Banana here. What's on your mind about money today?` } },
@@ -134,7 +139,7 @@ export const agent = new Hono<AppEnv>()
           ? { medium: { serverWebSocket: { inputSampleRate: 16000, outputSampleRate: 16000 } }, initialOutputMedium: 'MESSAGE_MEDIUM_TEXT' }
           : { medium: { webRtc: {} } }),
         metadata: { banana_conversation_id: conv.id },
-        selectedTools: ultravoxTools(base, await signToolToken(c.env.SERVICE_TOKEN, userId, conv.id)),
+        selectedTools: ultravoxTools(base, await signToolToken(c.env.SERVICE_TOKEN, userId, conv.id), toolsFor(thesis)),
       }),
     });
     await c.env.DB.prepare('UPDATE conversations SET external_id = ? WHERE id = ?').bind(call.callId, conv.id).run();
@@ -191,15 +196,16 @@ async function chat(c: Context<AppEnv>, b: z.infer<typeof chatBody>, emit?: (e: 
   const { userId, actor } = c.get('auth');
   const ctx = executionCtx(c);
   const api = apiFor(c.env, userId, actor === 'agent:whatsapp' ? 'agent:whatsapp' : 'agent:chat', { ctx, verified: true });
-  const [conv, context] = await Promise.all([
+  const [conv, context, thesis] = await Promise.all([
     b.conversation_id ? api(`/v1/conversations/${b.conversation_id}`) as Promise<{ channel: string; messages: { role: string; content: string }[] }> : undefined,
     api('/v1/context'),
+    thesisEnabled(c.env, userId),
   ]);
   if (conv && conv.channel !== 'chat' && conv.channel !== 'whatsapp') throw fail(400, 'Not a chat conversation');
   const history = (conv?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
     .map((m) => ({ role: m.role, content: m.content }));
   const loadMs = Date.now() - t0;
-  const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api, emit)
+  const reply = await chatTurn(c.env, systemPrompt(context, 'chat', { thesis }), [...history, { role: 'user', content: b.message }], api, emit, toolsFor(thesis))
     .catch((e) => {
       if (e instanceof HTTPException) throw e;
       console.error('chat turn failed', e);
