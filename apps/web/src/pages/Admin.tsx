@@ -27,14 +27,14 @@ function Review({ id }: { id?: string }) {
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
       <Card pad={false}>{!data ? <div className="p-4"><Skeleton /></div> : (
         <ul className="divide-y divide-line">{data.map((c) => (
-          <li key={c.id}><a href={`#/admin/review/${c.id}`} className={cx('block p-4', id === c.id ? 'bg-banana-soft' : 'hover:bg-paper')}>
+          <li key={c.id}><a href={`#/admin/review/${c.id}`} className={cx('block p-4', id === c.id ? 'bg-banana-soft' : 'hover:bg-sunken')}>
             <div className="flex items-center gap-2 text-xs text-ink-3"><span>{CHANNEL_ICON[c.channel]}</span><span className="font-medium text-ink">{c.user_name}</span><span>· {when(c.started_at)}</span><span className="ml-auto">{c.message_count} msgs</span></div>
             <p className="text-sm mt-1 line-clamp-2">{c.summary ?? '—'}</p></a></li>))}</ul>)}
       </Card>
       <Card>{!id ? <Empty icon="🔍" title="Pick a conversation to review" /> : !conv ? <Skeleton className="h-64" /> : (
         <div><div className="flex flex-wrap items-center gap-2 mb-4"><Pill tone="ink">{conv.user_name}</Pill><Pill>{conv.channel}</Pill><Pill>{conv.status}</Pill>
           <span className="text-xs text-ink-3">{when(conv.started_at)} {conv.duration_sec ? `· ${dur(conv.duration_sec)}` : ''}</span></div>
-          {conv.summary && <p className="rounded-2xl bg-paper p-4 mb-5 text-sm">{conv.summary}</p>}
+          {conv.summary && <p className="rounded-2xl bg-sunken p-4 mb-5 text-sm">{conv.summary}</p>}
           <Transcript messages={conv.messages} userLabel={conv.user_name} /></div>)}
       </Card>
     </div>
