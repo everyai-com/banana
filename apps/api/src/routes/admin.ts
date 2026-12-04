@@ -24,7 +24,7 @@ export const connections = new Hono<AppEnv>()
 export const waitlistJoin = new Hono<AppEnv>().post('/', async (c) => {
   const b = await body(c, z.object({ email: z.string().email().max(200), name: z.string().max(100).optional(), source: z.string().max(40).optional() }));
   await c.env.DB.prepare('INSERT INTO waitlist (id, email, name, source) VALUES (?,?,?,?) ON CONFLICT(email) DO NOTHING')
-    .bind(newId('wl'), b.email.toLowerCase(), b.name ?? null, b.source ?? null).run();
+    .bind(newId('wl'), b.email.toLowerCase(), b.name ?? null, b.source ?? 'web').run();
   return c.json({ ok: true }, 201);
 });
 
