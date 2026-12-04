@@ -1,5 +1,10 @@
 VAULT_KEY=REPLACE_WITH_openssl_rand_-base64_32
 SERVICE_TOKEN=dev-service-token
+# Better Auth: openssl rand -base64 32
+BETTER_AUTH_SECRET=REPLACE_WITH_openssl_rand_-base64_32
+# BETTER_AUTH_URL=http://localhost:8787
+# Phone sign-in by WhatsApp OTP (Better Auth phoneNumber plugin)
+FEATURE_PHONE_OTP=false
 # Voice agent (Ultravox): https://app.ultravox.ai
 ULTRAVOX_API_KEY=
 # ULTRAVOX_VOICE=

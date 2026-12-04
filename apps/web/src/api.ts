@@ -1,4 +1,6 @@
 // Typed-ish API client. Dashboard work (Doop) should extend this rather than calling fetch directly.
+import { createAuthClient } from 'better-auth/react';
+
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 const TOKEN_KEY = 'banana.token';
 
@@ -7,6 +9,23 @@ export const session = {
   set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
+
+/** Better Auth client. Sessions ride as a bearer token (bearer plugin on the API), kept in localStorage. */
+export const authClient = createAuthClient({
+  baseURL: new URL(BASE, location.origin).href.replace(/\/$/, ''),
+  basePath: '/v1/auth',
+  fetchOptions: {
+    auth: { type: 'Bearer', token: () => session.get() ?? '' },
+    onSuccess: (ctx) => { const t = ctx.response.headers.get('set-auth-token'); if (t) session.set(t); },
+  },
+});
+
+/** Unwraps a Better Auth client result, throwing its message as an ApiError. */
+async function ba<T>(p: Promise<{ data: T | null; error: { status: number; message?: string; statusText?: string } | null }>): Promise<T> {
+  const { data, error } = await p;
+  if (error || !data) throw new ApiError(error?.status ?? 500, error?.message ?? error?.statusText ?? 'Request failed');
+  return data;
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -64,10 +83,11 @@ const items = <T,>(p: string) => api<Items<T>>(p).then((r) => r.items);
 
 export const Api = {
   me: () => api<{ user: Me }>('/v1/auth/me').then((r) => r.user),
-  login: (email: string, password: string) => api<{ token: string }>('/v1/auth/login', { method: 'POST', json: { email, password } }),
-  signup: (b: { name: string; email: string; password: string; phone?: string }) =>
-    api<{ token: string }>('/v1/auth/signup', { method: 'POST', json: { ...b, consents: { terms: true, privacy: true } } }),
-  logout: () => api('/v1/auth/logout', { method: 'POST' }),
+  login: (email: string, password: string) => ba(authClient.signIn.email({ email, password })),
+  /** The caller must have collected terms + privacy consent (the API refuses sign-up without it). */
+  signup: (b: { name: string; email: string; password: string }) =>
+    ba(authClient.signUp.email({ ...b, consents: { terms: true, privacy: true } } as Parameters<typeof authClient.signUp.email>[0])),
+  logout: () => authClient.signOut(),
   summary: () => api<Summary>('/v1/portfolio/summary'),
   holdings: () => items<Holding>('/v1/holdings'),
   goals: () => items<GoalFull>('/v1/goals'),

@@ -15,6 +15,7 @@ ALLOWED_ORIGINS = "http://localhost:5173"
 # Secrets (wrangler secret put / .dev.vars):
 #   VAULT_KEY      base64 32-byte AES-256 key  (openssl rand -base64 32)
 #   SERVICE_TOKEN  shared secret for internal callers (voice agent, WhatsApp worker)
+#   BETTER_AUTH_SECRET  Better Auth signing secret (openssl rand -base64 32)
 
 # Alert engine: every 15 min during Indian market hours + a morning run for salary/SIP nudges.
 # (Each alert sends at most once per IST day.)

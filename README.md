@@ -49,8 +49,9 @@ The web app is static (`apps/web/dist`) and can go to Cloudflare Pages / Workers
 
 | | |
 |---|---|
-| `POST /auth/signup` `{name,email,password,phone?,consents:{terms:true,privacy:true}}` | returns `{user, token}` |
-| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | |
+| `POST /auth/sign-up/email` `{name,email,password,consents:{terms:true,privacy:true}}` | Better Auth; returns `{user, token}` (send as `Authorization: Bearer`) |
+| `POST /auth/sign-in/email`, `POST /auth/sign-out`, `GET /auth/get-session`, `GET /auth/me` | Better Auth (`me` returns role/phone/locale). Logins and sign-ups are audited |
+| `POST /auth/phone-number/send-otp`, `/verify` | only with `FEATURE_PHONE_OTP=true`; OTP goes by WhatsApp |
 | `GET/PATCH /profile` | structured financial profile |
 | `GET/POST /profile/memory`, `DELETE /profile/memory/:id` | memory facts the agents learn (soft delete = "forget") |
 | `GET/POST /vault`, `GET/DELETE /vault/:id` | encrypted items |
