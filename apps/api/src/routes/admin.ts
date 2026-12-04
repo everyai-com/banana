@@ -47,6 +47,17 @@ export const admin = new Hono<AppEnv>()
     ]);
     return c.json({ users: users.results[0].n, waitlist: waiting.results[0].n, conversations: convs.results[0].n, conversations_7d: calls7d.results[0].n });
   })
+  // Latency and cost per channel over the last N days (default 7), from turn_metrics: one row per chat/WhatsApp turn
+  // and per voice call.
+  .get('/metrics', async (c) => {
+    const days = Math.min(90, Math.max(1, Number(c.req.query('days') ?? 7) || 7));
+    const { results } = await c.env.DB.prepare(
+      `SELECT channel, model, first_shown_ms, first_token_ms, total_ms, model_calls, tool_calls, input_tokens, output_tokens,
+              cache_read_tokens, cost_usd, violations, repaired, created_at
+         FROM turn_metrics WHERE created_at >= datetime('now', ?) ORDER BY created_at DESC LIMIT 20000`,
+    ).bind(`-${days} days`).all<TurnRow>();
+    return c.json(metricsReport(results, days));
+  })
   .get('/users', async (c) => {
     const { results } = await c.env.DB.prepare(
       `SELECT u.id, u.name, u.email, u.role, u.created_at,
@@ -87,3 +98,39 @@ export const admin = new Hono<AppEnv>()
     await audit(c, 'admin.conversation.read', { type: 'conversation', id: c.req.param('id') });
     return c.json({ ...conv, messages: results });
   });
+
+type TurnRow = {
+  channel: string; model: string; first_shown_ms: number | null; first_token_ms: number | null; total_ms: number; model_calls: number;
+  tool_calls: number; input_tokens: number; output_tokens: number; cache_read_tokens: number; cost_usd: number;
+  violations: string | null; repaired: number; created_at: string;
+};
+const pct = (xs: (number | null)[], p: number) => {
+  const s = xs.filter((x): x is number => x != null).sort((a, b) => a - b);
+  return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : null;
+};
+const usd = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** p50/p95 latency, cost and review outcomes per channel, plus a per-day series. */
+export function metricsReport(rows: TurnRow[], days: number) {
+  const group = <K extends string>(key: (r: TurnRow) => K) => {
+    const m = new Map<K, TurnRow[]>();
+    for (const r of rows) m.set(key(r), [...(m.get(key(r)) ?? []), r]);
+    return [...m];
+  };
+  const summary = (rs: TurnRow[]) => ({
+    turns: rs.length,
+    first_shown_ms: { p50: pct(rs.map((r) => r.first_shown_ms), 50), p95: pct(rs.map((r) => r.first_shown_ms), 95) },
+    total_ms: { p50: pct(rs.map((r) => r.total_ms), 50), p95: pct(rs.map((r) => r.total_ms), 95) },
+    cost_usd: usd(rs.reduce((t, r) => t + r.cost_usd, 0)),
+    avg_cost_usd: rs.length ? usd(rs.reduce((t, r) => t + r.cost_usd, 0) / rs.length) : 0,
+    tokens: { input: rs.reduce((t, r) => t + r.input_tokens, 0), output: rs.reduce((t, r) => t + r.output_tokens, 0), cache_read: rs.reduce((t, r) => t + r.cache_read_tokens, 0) },
+    fallbacks: rs.filter((r) => r.violations).length,
+    repaired: rs.filter((r) => r.repaired).length,
+  });
+  return {
+    days,
+    all: summary(rows),
+    by_channel: group((r) => r.channel).map(([channel, rs]) => ({ channel, ...summary(rs) })),
+    daily: group((r) => r.created_at.slice(0, 10)).map(([day, rs]) => ({ day, ...summary(rs) })).sort((a, b) => a.day.localeCompare(b.day)),
+  };
+}

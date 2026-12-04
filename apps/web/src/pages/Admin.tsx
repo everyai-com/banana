@@ -1,8 +1,9 @@
-import { Api, CHANNEL_LABEL, convTitle, day, dur, when } from '../api';
+import { useState } from 'react';
+import { Api, CHANNEL_LABEL, convTitle, day, dur, when, type MetricsSummary } from '../api';
 import { Button, CHANNEL_ICON, Card, Empty, PageHead, Pill, Skeleton, cx, useLoad } from '../ui';
 import { Transcript } from './Calls';
 
-const TABS = [['review', 'Conversation review'], ['users', 'Users'], ['waitlist', 'Waitlist']];
+const TABS = [['review', 'Conversation review'], ['metrics', 'Latency & cost'], ['users', 'Users'], ['waitlist', 'Waitlist']];
 
 export function Admin({ tab = 'review', id }: { tab?: string; id?: string }) {
   const { data: s } = useLoad(Api.admin.stats);
@@ -15,7 +16,7 @@ export function Admin({ tab = 'review', id }: { tab?: string; id?: string }) {
       </div>
       <div className="flex gap-1 mb-4 border-b border-line">{TABS.map(([t, l]) => (
         <a key={t} href={`#/admin/${t}`} className={cx('px-3 pb-3 text-sm -mb-px border-b-2', tab === t ? 'border-ink font-medium' : 'border-transparent text-ink-3 hover:text-ink')}>{l}</a>))}</div>
-      {tab === 'users' ? <Users /> : tab === 'waitlist' ? <Waitlist /> : <Review id={id} />}
+      {tab === 'users' ? <Users /> : tab === 'waitlist' ? <Waitlist /> : tab === 'metrics' ? <Metrics /> : <Review id={id} />}
     </div>
   );
 }
@@ -67,6 +68,49 @@ function Waitlist() {
             <td className="text-ink-2">{w.source ?? '—'}</td><td><Pill tone={w.status === 'joined' ? 'gain' : w.status === 'invited' ? 'banana' : 'neutral'}>{w.status}</Pill></td>
             <td className="text-ink-2">{when(w.created_at)}</td>
             <td className="pr-6 text-right">{w.status === 'waiting' && <Button variant="outline" className="h-8 px-3" onClick={() => Api.admin.setWaitlist(w.id, 'invited').then(reload)}>Invite</Button>}</td></tr>))}</tbody></table>)}
+    </Card>
+  );
+}
+
+const ms = (n: number | null) => (n == null ? '—' : n >= 10_000 ? `${Math.round(n / 1000)} s` : `${(n / 1000).toFixed(1)} s`);
+const money = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : `$${n.toFixed(4)}`);
+
+/** Per-channel latency (time to first shown text, whole turn) and cost from turn_metrics. Voice rows are whole calls. */
+function Metrics() {
+  const [days, setDays] = useState(7);
+  const { data } = useLoad(() => Api.admin.metrics(days), [days]);
+  const rows: [string, MetricsSummary][] = data
+    ? [...data.by_channel.map((c) => [CHANNEL_LABEL[c.channel] ?? c.channel, c] as [string, MetricsSummary]), ['All', data.all]]
+    : [];
+  return (
+    <Card pad={false}>
+      <div className="flex items-center justify-between gap-3 p-4 border-b border-line">
+        <p className="text-sm text-ink-2">Chat and WhatsApp: one row per reply. Calls: one row per call (length, and cost per minute).</p>
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Window" className="h-9 rounded-lg border border-line bg-card px-2 text-sm">
+          {[1, 7, 30].map((d) => <option key={d} value={d}>Last {d === 1 ? 'day' : `${d} days`}</option>)}
+        </select>
+      </div>
+      {!data ? <div className="p-4"><Skeleton /></div> : !data.all.turns ? <Empty icon="⏱" title="No turns recorded yet" /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm num">
+            <thead className="text-xs text-ink-3 text-left"><tr className="border-b border-line">
+              {['Channel', 'Turns', 'First text p50', 'p95', 'Turn / call p50', 'p95', 'Cost', 'Per turn', 'Fallbacks', 'Repaired'].map((h) => <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>)}
+            </tr></thead>
+            <tbody className="divide-y divide-line">{rows.map(([label, r]) => (
+              <tr key={label} className={cx(label === 'All' && 'font-semibold')}>
+                <td className="px-4 py-2.5">{label}</td><td className="px-4">{r.turns}</td>
+                <td className="px-4">{ms(r.first_shown_ms.p50)}</td><td className="px-4 text-ink-3">{ms(r.first_shown_ms.p95)}</td>
+                <td className="px-4">{ms(r.total_ms.p50)}</td><td className="px-4 text-ink-3">{ms(r.total_ms.p95)}</td>
+                <td className="px-4">{money(r.cost_usd)}</td><td className="px-4 text-ink-3">{money(r.avg_cost_usd)}</td>
+                <td className="px-4">{r.fallbacks}</td><td className="px-4">{r.repaired}</td>
+              </tr>))}
+            </tbody>
+          </table>
+          <p className="p-4 text-xs text-ink-3">
+            By day: {data.daily.map((d) => `${d.day.slice(5)} · ${d.turns} turns · first text ${ms(d.first_shown_ms.p50)} · ${money(d.cost_usd)}`).join('   |   ')}
+          </p>
+        </div>
+      )}
     </Card>
   );
 }

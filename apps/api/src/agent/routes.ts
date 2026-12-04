@@ -89,7 +89,7 @@ const callSeconds = (call: any): number | undefined =>
   call.joined && call.ended ? Math.max(0, Math.round((Date.parse(call.ended) - Date.parse(call.joined)) / 1000)) : undefined;
 
 /** Polls Ultravox for a just-ended call's summary and length (ready a few seconds after hang-up), for up to a minute. */
-async function backfillCall(env: Env, convId: string, callId: string) {
+async function backfillCall(env: Env, convId: string, callId: string, cost?: CallCost) {
   for (let i = 0; i < 12; i++) {
     await new Promise((r) => setTimeout(r, 5000));
     const call = await ultravox(env, `/calls/${callId}`).catch(() => null);
@@ -98,8 +98,23 @@ async function backfillCall(env: Env, convId: string, callId: string) {
     if (summary || dur !== undefined)
       await env.DB.prepare('UPDATE conversations SET summary = COALESCE(summary, ?), duration_sec = COALESCE(duration_sec, ?) WHERE id = ?')
         .bind(summary ?? null, dur ?? null, convId).run();
+    if (cost && dur !== undefined) { await recordCall(env, { ...cost, seconds: dur }); cost = undefined; }
     if (summary && dur !== undefined) return;
   }
+}
+
+type CallCost = { userId: string; conversationId: string; model: string; toolCalls: number };
+/**
+ * One turn_metrics row per voice call: its length (total_ms) and cost at ULTRAVOX_USD_PER_MIN (default $0.05, Ultravox's
+ * per-minute price, which covers speech, the model and the voice). Per-turn voice latency isn't in Ultravox's API;
+ * evals/live.ts and the browser test measure it from audio.
+ */
+async function recordCall(env: Env, c: CallCost & { seconds: number }) {
+  const rate = Number(env.ULTRAVOX_USD_PER_MIN ?? 0.05);
+  await env.DB.prepare(
+    `INSERT INTO turn_metrics (id, user_id, conversation_id, channel, model, total_ms, tool_calls, cost_usd) VALUES (?,?,?,?,?,?,?,?)`,
+  ).bind(newId('trn'), c.userId, c.conversationId, 'voice', c.model, c.seconds * 1000, c.toolCalls, Math.round((c.seconds / 60) * rate * 1e6) / 1e6)
+    .run().catch((e) => console.error('turn_metrics (voice)', e));
 }
 
 const ROLE: Record<string, 'user' | 'assistant' | 'tool'> = {
@@ -163,7 +178,10 @@ export const agent = new Hono<AppEnv>()
       .map((m) => ({ role: ROLE[m.role], content: String(m.text ?? '').trim(), tool_name: m.toolName || undefined }));
     if (items.length) await api(`/v1/conversations/${conv.id}/messages`, { method: 'POST', json: items });
     await api(`/v1/conversations/${conv.id}/end`, { method: 'POST', json: { summary: callSummary(call), duration_sec: callSeconds(call) } });
-    if (!callSummary(call) || callSeconds(call) === undefined) c.executionCtx.waitUntil(backfillCall(c.env, conv.id, conv.external_id));
+    const cost: CallCost = { userId, conversationId: conv.id, model: String(call.model ?? c.env.ULTRAVOX_MODEL ?? 'ultravox'), toolCalls: items.filter((m) => m.tool_name && !m.content).length };
+    const dur = callSeconds(call);
+    if (dur !== undefined) await recordCall(c.env, { ...cost, seconds: dur });
+    if (!callSummary(call) || dur === undefined) c.executionCtx.waitUntil(backfillCall(c.env, conv.id, conv.external_id, dur === undefined ? cost : undefined));
     return c.json({ ok: true, messages: items.length });
   })
   // Text chat with the same prompt, tools and guardrails: one JSON answer (WhatsApp, simple clients)…

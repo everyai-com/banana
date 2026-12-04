@@ -82,6 +82,9 @@ export interface Profile {
 }
 export interface Streak { today: string; run: number; best: number; total_days: number; checked_in_today: boolean; week: { date: string; on: boolean }[] }
 export interface AuditEntry { id: string; actor: string; action: string; target_type: string | null; created_at: string }
+type Pctl = { p50: number | null; p95: number | null };
+export interface MetricsSummary { turns: number; first_shown_ms: Pctl; total_ms: Pctl; cost_usd: number; avg_cost_usd: number; fallbacks: number; repaired: number; tokens: { input: number; output: number; cache_read: number } }
+export interface AdminMetrics { days: number; all: MetricsSummary; by_channel: (MetricsSummary & { channel: string })[]; daily: (MetricsSummary & { day: string })[] }
 export interface AdminStats { users: number; waitlist: number; conversations: number; conversations_7d: number }
 export interface AdminUser { id: string; name: string; email: string; role: Role; created_at: string; conversations: number; last_seen_at: string | null }
 export interface WaitlistEntry { id: string; email: string | null; phone?: string | null; note?: string | null; name: string | null; source: string | null; status: string; created_at: string }
@@ -136,6 +139,7 @@ export const Api = {
   chat: (message: string, conversation_id?: string) => api<{ conversation_id: string; reply: string }>('/v1/chat', { method: 'POST', json: { message, conversation_id } }),
   admin: {
     stats: () => api<AdminStats>('/v1/admin/stats'),
+    metrics: (days = 7) => api<AdminMetrics>(`/v1/admin/metrics?days=${days}`),
     users: () => items<AdminUser>('/v1/admin/users'),
     waitlist: () => items<WaitlistEntry>('/v1/admin/waitlist'),
     setWaitlist: (id: string, status: string) => api(`/v1/admin/waitlist/${id}`, { method: 'PATCH', json: { status } }),
