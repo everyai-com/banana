@@ -1,13 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Api } from './api';
 import { cx } from './ui';
 
-/* ---------- Streak: consecutive days you opened Banana (kept on this device) ---------- */
+/* ---------- Streak: consecutive days you opened Banana ---------- */
 
 const DAYS_KEY = 'banana.days';
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/** Records today and returns the current run of days in a row, plus the best run. */
+/**
+ * Checks in for today on the account (POST /v1/streak/checkin) and returns the run of days in a row and the best run.
+ * Shows this device's count until the API answers, and keeps it if the API can't be reached.
+ */
 export function useStreak() {
+  const local = useLocalStreak();
+  const [server, setServer] = useState<typeof local | null>(null);
+  useEffect(() => {
+    let live = true;
+    Api.checkin().then((r) => live && setServer({
+      run: r.run, best: r.best,
+      week: r.week.map((d) => ({ day: new Date(`${d.date}T00:00`).toLocaleDateString('en-IN', { weekday: 'narrow' }), on: d.on })),
+    })).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  return server ?? local;
+}
+
+function useLocalStreak() {
   return useMemo(() => {
     let days: string[] = [];
     try { days = JSON.parse(localStorage.getItem(DAYS_KEY) ?? '[]'); } catch { /* corrupt: start over */ }

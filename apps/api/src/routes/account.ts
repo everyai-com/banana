@@ -9,7 +9,7 @@ export const USER_TABLES = [
   'messages', // via conversations
   'turn_metrics', 'conversations', 'nudges', 'push_devices', 'memory_facts', 'investment_transactions', 'holding_theses', 'theses', 'holdings', 'goals', 'alert_deliveries', 'alerts', 'vault_items',
   'whatsapp_inbound', 'order_intents', 'broker_connections', 'connected_apps',
-  'financial_profiles', 'consents', 'sessions', 'accounts', 'users',
+  'checkins', 'financial_profiles', 'consents', 'sessions', 'accounts', 'users',
 ] as const;
 
 /**

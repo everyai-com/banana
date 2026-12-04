@@ -20,6 +20,7 @@ import { brokers } from './brokers/routes';
 import { runAlerts } from './alerts/engine';
 import { refreshQuotes } from './alerts/prices';
 import { admin, connections, waitlistJoin } from './routes/admin';
+import { streak } from './routes/streak';
 import { nudges, pushDevices } from './nudges/routes';
 import { nudgePhase, runNudges } from './nudges/engine';
 
@@ -46,6 +47,7 @@ v1.route('/insights', insights);
 v1.route('/thesis', thesis);
 v1.route('/import', casImport);
 v1.route('/goals', goals);
+v1.route('/streak', streak);
 v1.route('/alerts', alerts);
 v1.route('/conversations', conversations);
 v1.route('/consents', consents);

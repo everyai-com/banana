@@ -75,6 +75,7 @@ export interface Profile {
   age?: number; city?: string; occupation?: string; monthly_income_paise?: number; monthly_expense_paise?: number;
   dependents?: number; risk_profile?: string; investment_horizon?: string; tax_regime?: string; experience?: string;
 }
+export interface Streak { today: string; run: number; best: number; total_days: number; checked_in_today: boolean; week: { date: string; on: boolean }[] }
 export interface AuditEntry { id: string; actor: string; action: string; target_type: string | null; created_at: string }
 export interface AdminStats { users: number; waitlist: number; conversations: number; conversations_7d: number }
 export interface AdminUser { id: string; name: string; email: string; role: Role; created_at: string; conversations: number; last_seen_at: string | null }
@@ -100,6 +101,9 @@ export const Api = {
   summary: () => api<Summary>('/v1/portfolio/summary'),
   holdings: () => items<Holding>('/v1/holdings'),
   goals: () => items<GoalFull>('/v1/goals'),
+  /** Today's check-in for the Home streak; returns the streak. */
+  checkin: () => api<Streak>('/v1/streak/checkin', { method: 'POST' }),
+  streak: () => api<Streak>('/v1/streak'),
   addGoal: (g: { name: string; category: string; target_paise: number; target_date?: string; monthly_sip_paise?: number }) => api<GoalFull>('/v1/goals', { method: 'POST', json: g }),
   conversations: (channel?: string) => items<ConversationFull>(`/v1/conversations${channel ? `?channel=${channel}` : ''}`),
   conversation: (id: string) => api<ConversationFull & { messages: Message[] }>(`/v1/conversations/${id}`),
