@@ -8,7 +8,7 @@
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Dialog } from '@capacitor/dialog';
-import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
@@ -55,11 +55,22 @@ function followTheme() {
   new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
 
+/** A light tick on every tap, and the web's haptic.thunk/success/error (apps/web/src/haptics.ts) on the Taptic Engine. */
 function hapticTaps() {
+  let last = 0;
+  const tick = () => { last = Date.now(); Haptics.impact({ style: ImpactStyle.Light }).catch(() => {}); };
   addEventListener('click', (e) => {
-    const el = (e.target as Element | null)?.closest('button:not(:disabled), [role="button"], a.press, [role="switch"]');
-    if (el) Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+    const el = (e.target as Element | null)?.closest('button:not(:disabled), [role="button"], a.press, [role="switch"], [role="tab"]');
+    if (el && Date.now() - last > 60) tick();
   }, { capture: true, passive: true });
+  (window as { bananaHaptic?: (k: string) => boolean }).bananaHaptic = (kind) => {
+    if (kind === 'tap') { if (Date.now() - last > 60) tick(); }
+    else if (kind === 'thunk') Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
+    else if (kind === 'success') Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+    else if (kind === 'error') Haptics.notification({ type: NotificationType.Error }).catch(() => {});
+    else return false;
+    return true;
+  };
 }
 
 function hideSplashOnFirstPaint() {
@@ -80,11 +91,11 @@ function showCover(withButtons: boolean) {
     cover = document.createElement('div');
     cover.setAttribute('role', 'dialog');
     cover.setAttribute('aria-label', 'Banana is locked');
-    cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:var(--color-paper,#FBF8F1);color:var(--color-ink,#1A1712);font-family:inherit';
+    cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:var(--color-paper,#0B0B0D);color:var(--color-ink,#F5F2EA);font-family:inherit';
     document.body.appendChild(cover);
   }
   cover.innerHTML = `<img src="/favicon.svg" alt="" width="72" height="72">${withButtons ? `
-    <button data-act="unlock" style="height:48px;padding:0 28px;border-radius:999px;border:0;background:var(--color-ink,#1A1712);color:var(--color-paper,#FBF8F1);font:600 16px/1 inherit">Unlock Banana</button>
+    <button data-act="unlock" style="height:48px;padding:0 28px;border-radius:999px;border:0;background:var(--color-ink,#F5F2EA);color:var(--color-paper,#0B0B0D);font:600 16px/1 inherit">Unlock Banana</button>
     <button data-act="signout" style="background:none;border:0;color:inherit;opacity:.6;font:500 14px/1 inherit;padding:12px">Sign out instead</button>` : ''}`;
   cover.onclick = (e) => {
     const act = (e.target as HTMLElement).dataset.act;
