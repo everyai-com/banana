@@ -7,8 +7,10 @@ import { auth } from './routes/auth';
 import { vault } from './routes/vault';
 import { alerts, goals, holdings, portfolio, profile, transactions } from './routes/finance';
 import { insights } from './insights/routes';
+import { thesis } from './thesis/routes';
 import { casImport } from './cas/routes';
 import { refreshHoldingPrices } from './insights/prices';
+import { prewarmResearch } from './thesis/prewarm';
 import { conversations } from './routes/conversations';
 import { account } from './routes/account';
 import { auditRoutes, consents, context, guard } from './routes/misc';
@@ -41,6 +43,7 @@ v1.route('/holdings', holdings);
 v1.route('/portfolio', portfolio);
 v1.route('/transactions', transactions);
 v1.route('/insights', insights);
+v1.route('/thesis', thesis);
 v1.route('/import', casImport);
 v1.route('/goals', goals);
 v1.route('/alerts', alerts);
@@ -81,6 +84,9 @@ export default {
       const phase = nudgePhase(event.cron, event.scheduledTime);
       if (phase) console.log('nudges', JSON.stringify(await runNudges(env, new Date(event.scheduledTime), phase).catch((e) => ({ error: String(e) }))));
     })());
+    // Morning: warm the thesis engine's research cache (holdings and popular names), so theses start fast all day.
+    if (event.cron === '30 2 * * *')
+      ctx.waitUntil(prewarmResearch(env).then((r) => console.log('thesis prewarm', JSON.stringify(r)), (e) => console.error('thesis prewarm', e)));
   },
 };
 export { app };

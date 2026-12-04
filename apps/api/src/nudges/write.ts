@@ -54,7 +54,7 @@ export function checkNudge(t: NudgeText, facts: unknown): NudgeIssue[] {
   if (!t.title?.trim() || !t.body?.trim() || !t.opener?.trim()) return ['empty'];
   const all = `${t.title}\n${t.body}\n${t.opener}`;
   // Facts carry signed changes (-6720); the text says "down ₹6,720", so the review matches magnitudes.
-  for (const v of review({ reply: all, userText: '', sources: [[...knownNumbers(facts)], facts], toolCalls: [] })) issues.add(v);
+  for (const v of review({ reply: all, userText: '', sources: [[...knownNumbers(facts)], facts], toolCalls: [] })) issues.add(v === 'price_prediction' ? 'prediction' : v);
   if (unsourcedNumbers(all, facts).length) issues.add('unsourced_number');
   if (t.title.length > LIMITS.title || t.body.length > LIMITS.body || t.opener.length > LIMITS.opener) issues.add('too_long');
   if (PREACHY.test(all)) issues.add('preachy');
