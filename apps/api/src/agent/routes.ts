@@ -205,11 +205,14 @@ export async function chatTurn(env: Env, system: string, messages: { role: strin
   }
   if (draft === undefined) return { text: "Sorry, I couldn't finish that. Could you ask again more simply?", tools: used, calls, violations, repaired };
   let text = violations.length ? fallback(violations) : draft;
-  if (!violations.length && /\b(should i (?:buy|sell|invest|exit)|guarantee|assured|double my money)\b/i.test(userText) && !text.includes(DISCLAIMER))
+  if (!violations.length && ASKS_FOR_A_CALL.test(userText) && !text.includes(DISCLAIMER))
     text = `${text} ${DISCLAIMER}`;
   const unsourced = violations.includes('unsourced_figure') ? unsourcedIn(check(draft)) : undefined;
   return { text, tools: used, calls, violations, repaired, unsourced };
 }
+
+/** "Should I buy/sell", "guaranteed", in English, Hinglish or Hindi: the reply carries the disclaimer. */
+const ASKS_FOR_A_CALL = /(\b(?:should i (?:buy|sell|invest|exit)|guarantee|assured|double my money|(?:kharid|khareed|bech)(?:u|un|oon|na)? kya|(?:kharidna|khareedna|bechna|nikalna) chahiye|pakka return)\b|(?:खरीद|ख़रीद|बेच)(?:ूँ|ूं|ना)? ?(?:क्या|चाहिए)|क्या (?:मुझे )?\S* ?(?:खरीद|ख़रीद|बेच)|गारंटी|पक्का)/i;
 
 /** Sent back to the model, once, when its draft quotes rupee figures no tool or context gave it. */
 const repairNote = (figures: string[]) =>
