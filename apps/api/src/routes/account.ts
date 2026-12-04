@@ -7,7 +7,8 @@ import { audit } from '../lib/audit';
 /** Every table that holds a user's personal data, children first. Keep in sync with migrations (a test checks). */
 export const USER_TABLES = [
   'messages', // via conversations
-  'conversations', 'memory_facts', 'holdings', 'goals', 'alerts', 'vault_items',
+  'conversations', 'memory_facts', 'holdings', 'goals', 'alert_deliveries', 'alerts', 'vault_items',
+  'whatsapp_inbound', 'order_intents', 'broker_connections', 'connected_apps',
   'financial_profiles', 'consents', 'sessions', 'users',
 ] as const;
 

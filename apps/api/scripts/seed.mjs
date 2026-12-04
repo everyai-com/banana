@@ -56,4 +56,17 @@ out.push(ins('conversations', { id: 'cnv_demo_0', user_id: U, channel: 'voice', 
 ['terms', 'privacy', 'call_recording', 'memory', 'whatsapp_messages'].forEach((purpose, i) =>
   out.push(ins('consents', { id: `con_demo_${i}`, user_id: U, purpose, granted: 1 })));
 out.push(ins('audit_log', { id: 'aud_demo_0', user_id: U, actor: 'system', action: 'seed.load' }));
+// Dashboard demo data: connected apps, more calls, an admin, and a waitlist.
+[['whatsapp', '+91 98•• ••0001', '2026-12-04 09:10:00'], ['google_calendar', 'priya@…', '2026-12-03 18:00:00'], ['cams', 'CAS statement', '2026-11-30 08:00:00']]
+  .forEach(([provider, detail, sync], i) => out.push(ins('connected_apps', { id: `app_demo_${i}`, user_id: U, provider, detail, last_sync_at: sync })));
+[
+  ['whatsapp', 'Set a WhatsApp alert for INFY below ₹1,500.', '2026-11-28 08:12:00', 95],
+  ['voice', 'Reviewed emergency fund progress; increased SIP to ₹15,000.', '2026-11-20 20:05:00', 512],
+  ['chat', 'Asked how new tax regime affects ELSS; explained 80C does not apply.', '2026-11-12 13:40:00', 240],
+].forEach(([channel, summary, at, dur], i) => out.push(ins('conversations', { id: `cnv_demo_${i + 1}`, user_id: U, channel, status: 'ended', summary, started_at: at, duration_sec: dur })));
+const A = 'usr_demo_admin';
+out.push(`DELETE FROM users WHERE id = '${A}';`, `DELETE FROM waitlist WHERE id LIKE 'wl_demo_%';`);
+out.push(ins('users', { id: A, email: 'admin@banana.dev', name: 'Banana Admin', role: 'admin', password_hash: await hash('banana123') }));
+[['arjun@example.com', 'Arjun', 'landing', 'waiting'], ['meera@example.com', 'Meera', 'referral', 'invited'], ['kabir@example.com', 'Kabir', 'landing', 'waiting'], ['zoya@example.com', 'Zoya', 'twitter', 'joined']]
+  .forEach(([email, name, source, status], i) => out.push(ins('waitlist', { id: `wl_demo_${i}`, email, name, source, status })));
 console.log(out.join('\n'));
