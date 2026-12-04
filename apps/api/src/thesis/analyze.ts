@@ -5,7 +5,7 @@
  */
 import { FLAGGED, LOOKALIKES } from '../agent/policy';
 import { classifyFund, KIND_LABEL, typicalOverlap, typicalTer, type FundInfo } from '../insights/funds';
-import { crore, FactBook, inr, median, pct, percentile, pp, round, times, type Point, type RedFlag } from './facts';
+import { crore, FactBook, inr, median, pct, percentile, pp, pts, round, times, type Point, type RedFlag } from './facts';
 import type { FundHistory, IpoRow, PeHistory, Peer, PriceHistory, ScreenerData, Source, WebItem } from './sources';
 
 export type Kind = 'stock' | 'fund' | 'ipo';
@@ -324,9 +324,9 @@ export function analyzeStock(input: {
       const d = pr.now - pr.then;
       const fd = book.add(`Change in promoter holding, ${pr.thenPeriod} to ${pr.period}`, round(d, 2), pp(d), src, pr.period);
       if (d <= -2) {
-        red_flags.push({ code: 'promoter_selling', severity: 'medium', text: `Promoters cut their stake by ${pp(d).replace('-', '')} in a year.`, facts: [fd] });
-        bear.push({ text: `Promoters have been selling: their stake fell ${pp(Math.abs(d))} between ${pr.thenPeriod} and ${pr.period}.`, facts: [f, fd] });
-      } else if (d >= 1) bull.push({ text: `Promoters raised their stake by ${pp(d)} between ${pr.thenPeriod} and ${pr.period}.`, facts: [fd] });
+        red_flags.push({ code: 'promoter_selling', severity: 'medium', text: `Promoters cut their stake by ${pts(d)} in a year.`, facts: [fd] });
+        bear.push({ text: `Promoters have been selling: their stake fell ${pts(d)} between ${pr.thenPeriod} and ${pr.period}.`, facts: [f, fd] });
+      } else if (d >= 1) bull.push({ text: `Promoters raised their stake by ${pts(d)} between ${pr.thenPeriod} and ${pr.period}.`, facts: [fd] });
     }
     if (pr.now < 30 && pr.now > 0) red_flags.push({ code: 'low_promoter', severity: 'info', text: `Promoters own only ${pct(pr.now, 2)}.`, facts: [f] });
   }
@@ -337,7 +337,8 @@ export function analyzeStock(input: {
     const f = book.add(`${who} holding (${h.period})`, h.now, pct(h.now, 2), src, h.period);
     const fd = book.add(`Change in ${who} holding, ${h.thenPeriod} to ${h.period}`, round(d, 2), pp(d), src, h.period);
     own.push({ text: `${who === 'FIIs' ? 'Foreign' : 'Domestic'} institutions own ${pct(h.now, 2)} (${pp(d)} in a year).`, facts: [f, fd] });
-    if (Math.abs(d) >= 2) catalysts.push({ text: `${who === 'FIIs' ? 'Foreign' : 'Domestic'} institutions ${d > 0 ? 'added' : 'cut'} ${pp(Math.abs(d))} of the company over the last year; watch whether that continues.`, facts: [fd] });
+    if (Math.abs(d) >= 2) catalysts.push({ text: `${who === 'FIIs' ? 'Foreign' : 'Domestic'} institutions ${d > 0 ? 'raised' : 'cut'} their holding by ${pts(d)} over the last year; watch whether that continues.`, facts: [fd] });
+    if (who === 'FIIs' && d <= -3) bear.push({ text: `Foreign institutions have been selling: their holding fell ${pts(d)} in a year.`, facts: [f, fd] });
   }
   // Promoter pledge isn't on Screener's public page; say so rather than imply there is none.
   const fPledge = book.add('Promoter pledge', 'not checked', 'Not in our free data yet', { name: 'NSE pledge disclosures', url: `https://www.nseindia.com/companies-listing/corporate-filings-pledged-data` }, null);
@@ -353,7 +354,11 @@ export function analyzeStock(input: {
     const dd = maxDrawdown(lagged);
     vol = annualVol(lagged);
     if (c5 !== null) perf.push({ text: `The share price returned ${pct(c5)} a year over about 5 years to ${lagDate}.`, facts: [book.add(`Share price return, 5-year CAGR to ${lagDate}`, round(c5, 1), pct(c5), pSrc, lagDate)] });
-    if (c1 !== null) perf.push({ text: `In the year to ${lagDate} it ${c1 >= 0 ? 'rose' : 'fell'} ${pct(Math.abs(c1))}.`, facts: [book.add(`Share price return, 1 year to ${lagDate}`, round(c1, 1), pct(c1), pSrc, lagDate)] });
+    if (c1 !== null) {
+      const f1 = book.add(`Share price return, 1 year to ${lagDate}`, round(c1, 1), pct(c1), pSrc, lagDate);
+      perf.push({ text: `In the year to ${lagDate} it ${c1 >= 0 ? 'rose' : 'fell'} ${pct(Math.abs(c1))}.`, facts: [f1] });
+      if (c1 <= -15) bear.push({ text: `The share price fell ${pct(Math.abs(c1))} in the year to ${lagDate}.`, facts: [f1] });
+    }
     if (dd !== null) {
       const f = book.add(`Largest fall from a peak, 5 years to ${lagDate}`, round(dd, 0), pct(dd, 0), pSrc, lagDate);
       perf.push({ text: `Its worst fall from a peak in that time was ${pct(Math.abs(dd), 0)}.`, facts: [f] });
@@ -361,6 +366,8 @@ export function analyzeStock(input: {
     }
     if (vol !== null) book.add('Volatility (annualised, weekly prices)', round(vol, 0), pct(vol, 0), pSrc, lagDate);
     if (perf.length) fundamentals.push({ label: 'Performance', points: perf });
+    // Every stock can fall: if nothing else made the bear case, its own worst fall does.
+    if (!bear.length && dd !== null && dd <= -15) bear.push({ text: `It can fall hard: its worst drop from a peak in 5 years was ${pct(Math.abs(dd), 0)}.`, facts: [book.facts.find((x) => x.label.startsWith('Largest fall'))!.id] });
     scenarios = scenarioRange(book, lagged, pSrc, '5 years');
   }
   if (mcap !== null && mcap < 5000 && fMcap) {

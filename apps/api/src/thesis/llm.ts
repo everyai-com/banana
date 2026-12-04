@@ -88,7 +88,7 @@ export function partialSummary(raw: string): { text: string; done: boolean } | n
 export interface DraftOpts { fetch?: typeof fetch; signal?: AbortSignal; onSentence?: (s: string) => void; model?: string }
 
 /** The first draft, streamed: complete summary sentences go to onSentence as soon as they are written. */
-export async function draftThesis(env: Env, input: LlmInput, opts: DraftOpts = {}): Promise<{ out: LlmThesis | null; model: string; ms: number; first_token_ms: number | null }> {
+export async function draftThesis(env: Env, input: LlmInput, opts: DraftOpts = {}): Promise<{ out: LlmThesis | null; model: string; ms: number; first_token_ms: number | null; note?: string }> {
   const t0 = Date.now();
   const model = opts.model || env.THESIS_MODEL || DRAFT_MODEL;
   let raw = '', sent = 0, firstToken: number | null = null;
@@ -111,8 +111,9 @@ export async function draftThesis(env: Env, input: LlmInput, opts: DraftOpts = {
   raw = textOf(msg) || raw;
   flush(true);
   const out = parse(raw);
-  if (!out) console.error('thesis draft unparsed', msg.stop_reason, raw.length, raw.slice(-200));
-  return { out, model, ms: Date.now() - t0, first_token_ms: firstToken };
+  const note = out ? undefined : `stop_reason=${msg.stop_reason} chars=${raw.length} tail=${raw.slice(-120)}`;
+  if (note) console.error('thesis draft unparsed', note);
+  return { out, model, ms: Date.now() - t0, first_token_ms: firstToken, note };
 }
 
 /** A second, stronger model reviews the draft against the facts and returns the corrected thesis. */
@@ -126,6 +127,7 @@ export async function critiqueThesis(env: Env, input: LlmInput, draft: LlmThesis
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: CRITIC_SCHEMA } },
   }, { signal: opts.signal, timeout: 45_000 });
   const out = parse(textOf(msg));
-  if (!out) console.error('thesis critique unparsed', msg.stop_reason, textOf(msg).slice(-200));
-  return { out, model, ms: Date.now() - t0 };
+  const note = out ? undefined : `stop_reason=${msg.stop_reason} tail=${textOf(msg).slice(-120)}`;
+  if (note) console.error('thesis critique unparsed', note);
+  return { out, model, ms: Date.now() - t0, note };
 }

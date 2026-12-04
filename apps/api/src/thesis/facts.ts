@@ -29,6 +29,8 @@ export const inr = (n: number, digits = 0) => `${n < 0 ? '-' : ''}₹${Math.abs(
 export const crore = (n: number) => `${n < 0 ? '-' : ''}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')} Cr`;
 export const pct = (n: number, digits = 1) => `${Number(n.toFixed(digits))}%`;
 export const times = (n: number) => `${Number(n.toFixed(1))}x`;
+/** Size of a change in percentage points, unsigned: "8.99 pts". */
+export const pts = (n: number) => `${Number(Math.abs(n).toFixed(2))} pts`;
 export const pp = (n: number) => `${n > 0 ? '+' : ''}${Number(n.toFixed(2))} pts`;
 export const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
 

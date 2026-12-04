@@ -34,6 +34,7 @@ function matches(written: string, k: number): boolean {
 
 /** Years, small counts ("5 years", "3 quarters", "2 peers") and ordinals are not claims. */
 function exempt(text: string, m: RegExpMatchArray): boolean {
+  // (text here has dates blanked out already)
   const n = num(m[0]);
   if (Number.isInteger(n) && n >= 1990 && n <= 2040) return true;
   const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 14).toLowerCase();
@@ -44,10 +45,14 @@ function exempt(text: string, m: RegExpMatchArray): boolean {
 
 export interface Checked { ok: boolean; reason?: string; facts: string[] }
 
+/** Dates are not figures: "2026-10-30", "5 November 2026", "Nov 5", "Sep 2026" ("2026" alone is a year, exempt below). */
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const DATES = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}\\b|\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b(?!\\d)|\\bQ[1-4]\\s?FY\\d{2,4}\\b|\\bFY\\s?\\d{2,4}\\b`, 'gi');
+
 export function checkText(text: string, facts: Fact[], cited: string[] = [], known = factNumbers(facts)): Checked {
   const ids = new Set(cited.filter((id) => facts.some((f) => f.id === id && !f.quote_only)));
-  for (const m of text.matchAll(NUMBER)) {
-    if (exempt(text, m)) continue;
+  for (const m of text.replace(DATES, ' ').matchAll(NUMBER)) {
+    if (exempt(text.replace(DATES, ' '), m)) continue;
     const hit = known.find((k) => matches(m[0], k.n));
     if (!hit) return { ok: false, reason: `unsourced number ${m[0]}`, facts: [] };
     ids.add(hit.id);

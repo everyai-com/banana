@@ -215,7 +215,9 @@ describe('POST /v1/thesis (with Claude)', () => {
     expect(t.stage).toBe('final');
     expect(t.verification).toMatchObject({ llm: true, model: 'claude-haiku-5-5', critic: 'claude-sonnet-5-5' });
     expect(t.verification.removed).toBeGreaterThan(0);
-    expect(t.bull_case.map((p: any) => p.text)).toEqual(['Revenue has compounded at 18% a year over 5 years.']);
+    expect(t.bull_case[0].text).toBe('Revenue has compounded at 18% a year over 5 years.');
+    expect(t.bull_case.some((p: any) => /strong buy|target/i.test(p.text))).toBe(false);
+    expect(t.verification.dropped.map((d: any) => d.text)).toEqual(expect.arrayContaining(['Target price ₹1,800.']));
     expect(t.bull_case[0].facts.length).toBeGreaterThan(0); // the 18% found its fact
     expect(t.summary).not.toMatch(/double/);
     expect(t.summary).toMatch(/giant conglomerate/);

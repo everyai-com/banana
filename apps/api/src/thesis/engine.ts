@@ -28,7 +28,7 @@ export interface Thesis {
   scenarios: Omit<ScenarioSet, 'facts'> & { facts: string[] } | null;
   fit: { holds_already: boolean; weight_pct: number | null; risk_profile: string | null; points: Point[]; holdings_affected: string[] };
   facts: Fact[];
-  verification: { checked: number; removed: number; model: string | null; critic: string | null; llm: boolean; issues?: string[] };
+  verification: { checked: number; removed: number; model: string | null; critic: string | null; llm: boolean; issues?: string[]; dropped?: { text: string; reason: string }[]; notes?: string[] };
   price_data_as_of: string | null;
   disclaimer: string; legal_note: string;
   created_at: string; updated_at: string; cached: boolean; stage: 'data' | 'draft' | 'final';
@@ -190,16 +190,19 @@ function dataOnly(a: Analysis, now: string): InstrumentThesis {
 export function mergeLlm(base: InstrumentThesis, out: LlmThesis, meta: { model: string; critic: string | null; stage: 'draft' | 'final' }): InstrumentThesis {
   const facts = base.facts;
   let checked = 0, removed = 0;
+  const dropped: { text: string; reason: string }[] = [];
   const lists = {} as Record<'bull_case' | 'bear_case' | 'risks' | 'catalysts', Point[]>;
   for (const k of ['bull_case', 'bear_case', 'risks', 'catalysts'] as const) {
     const v = verifyPoints(out[k], facts);
-    checked += v.kept.length + v.removed.length; removed += v.removed.length;
-    lists[k] = v.kept.length ? v.kept : base[k];
+    checked += v.kept.length + v.removed.length; removed += v.removed.length; dropped.push(...v.removed);
+    // Top up from the data-only points the model didn't cover (by the facts they cite), so a strict review
+    // never leaves a side thinner than the data supports.
+    const cited = new Set(v.kept.flatMap((p) => p.facts));
+    const extra = base[k].filter((p) => p.facts.length && !p.facts.some((id) => cited.has(id)));
+    lists[k] = [...v.kept, ...extra].slice(0, Math.max(5, v.kept.length));
   }
-  // Keep the two sides balanced: if the model dropped the bear case, the data-only bear points stand.
-  if (lists.bear_case.length < Math.min(2, base.bear_case.length)) lists.bear_case = [...lists.bear_case, ...base.bear_case.filter((p) => !lists.bear_case.some((x) => x.text === p.text))].slice(0, 5);
   const s = verifyParagraph(String(out.summary ?? ''), facts);
-  checked += 1; removed += s.removed.length;
+  checked += 1; removed += s.removed.length; dropped.push(...s.removed.map((text) => ({ text, reason: 'summary sentence failed verification' })));
   let summary = s.text || base.summary;
   const high = base.red_flags.find((f) => f.severity === 'high');
   if (high && !FLAG_WORDS.test(summary)) summary = `Red flag: ${high.text} ${summary}`;
@@ -208,7 +211,10 @@ export function mergeLlm(base: InstrumentThesis, out: LlmThesis, meta: { model: 
   if (high && !FLAG_WORDS.test(spoken)) spoken = base.spoken_summary;
   return {
     ...base, ...lists, summary, spoken_summary: spoken, stage: meta.stage, updated_at: new Date().toISOString(),
-    verification: { checked, removed, model: meta.model, critic: meta.critic, llm: true, ...(out.issues?.length ? { issues: out.issues.slice(0, 10) } : {}) },
+    verification: {
+      checked, removed, model: meta.model, critic: meta.critic, llm: true,
+      ...(out.issues?.length ? { issues: out.issues.slice(0, 10) } : {}), ...(dropped.length ? { dropped: dropped.slice(0, 10) } : {}),
+    },
   };
 }
 
@@ -361,6 +367,7 @@ export async function buildThesis(env: Env, o: BuildOpts): Promise<Thesis> {
     const input = llmInput(base, a, webItems);
     const inputBase: InstrumentThesis = { ...base, facts: input.facts };
     let draftOut: LlmThesis | null = null, draftModel = '';
+    const notes: string[] = [];
     try {
       const d = await draftThesis(env, input, {
         fetch: f,
@@ -371,7 +378,8 @@ export async function buildThesis(env: Env, o: BuildOpts): Promise<Thesis> {
         },
       });
       draftOut = d.out; draftModel = d.model; timings.llm_first_token_ms = d.first_token_ms; timings.draft_ms = d.ms;
-    } catch (e) { console.error('thesis draft failed', e); }
+      if (!d.out) notes.push(`draft unparsed: ${d.note}`);
+    } catch (e) { console.error('thesis draft failed', e); notes.push(`draft failed: ${String((e as Error).message).slice(0, 200)}`); }
     let current: InstrumentThesis = draftOut ? mergeLlm(inputBase, draftOut, { model: draftModel, critic: null, stage: 'draft' }) : { ...inputBase };
     best = withFit(current, user, id, false); best.timings = { ...timings };
     if (draftOut && !o.skipCritique) {
@@ -380,9 +388,10 @@ export async function buildThesis(env: Env, o: BuildOpts): Promise<Thesis> {
         const c = await critiqueThesis(env, input, draftOut, { fetch: f });
         timings.critique_ms = c.ms;
         if (c.out) current = mergeLlm(inputBase, c.out, { model: draftModel, critic: c.model, stage: 'final' });
-      } catch (e) { console.error('thesis critique failed', e); }
+        else notes.push(`critique unparsed: ${c.note}`);
+      } catch (e) { console.error('thesis critique failed', e); notes.push(`critique failed: ${String((e as Error).message).slice(0, 200)}`); }
     }
-    current = { ...current, stage: 'final' };
+    current = { ...current, stage: 'final', ...(notes.length ? { verification: { ...current.verification, notes } } : {}) };
     const t = await finish(current);
     mark('total_ms'); t.timings = { ...timings };
     emit({ type: 'thesis', thesis: t });
