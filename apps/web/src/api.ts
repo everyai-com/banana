@@ -64,7 +64,7 @@ export interface Holding {
   quantity: number; avg_cost_paise: number; last_price_paise: number | null; price_updated_at: string | null;
 }
 export interface GoalFull extends Goal { category: string; monthly_sip_paise: number; priority: number; status: string }
-export interface Message { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; content: string; tool_name: string | null; created_at: string }
+export interface Message { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; content: string; tool_name: string | null; created_at: string; metadata?: string | null }
 export interface ConversationFull extends Conversation { status: string; ended_at: string | null; duration_sec: number | null; external_id: string | null; preview?: string | null; message_count?: number }
 export interface Alert { id: string; kind: string; title: string; body: string | null; channel: string; status: string; triggered_at: string | null; created_at: string }
 export interface ConnectedApp { id: string; provider: string; status: string; detail: string | null; connected_at: string; last_sync_at: string | null }
@@ -129,6 +129,46 @@ export const Api = {
 export const convTitle = (c: { summary: string | null; preview?: string | null; status?: string }) =>
   c.summary ?? c.preview ?? (c.status === 'active' ? 'Just started' : 'No transcript');
 export const CHANNEL_LABEL: Record<string, string> = { voice: 'Call', chat: 'Chat', whatsapp: 'WhatsApp', web: 'Web', email: 'Email' };
+
+// ---- Streaming chat ----
+export interface Citation { figure: string; source: string; field?: string }
+export interface ChatDone { conversation_id: string; reply: string; citations: Citation[]; tools: string[]; reviewed?: string[] }
+export type ChatStreamEvent =
+  | { type: 'tool'; name: string; status: 'running' | 'done' | 'error' }
+  | { type: 'text'; delta: string }
+  | { type: 'reset' };
+
+/**
+ * POST /v1/chat/stream: Server-Sent Events while Banana works (tool chips, reviewed text a sentence at a time),
+ * then the reply of record. Falls back to plain POST /v1/chat when streaming isn't available.
+ */
+export async function streamChat(message: string, conversation_id: string | undefined, on: (e: ChatStreamEvent) => void): Promise<ChatDone> {
+  const headers = new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' });
+  const t = session.get();
+  if (t) headers.set('Authorization', `Bearer ${t}`);
+  const res = await fetch(`${BASE}/v1/chat/stream`, { method: 'POST', headers, body: JSON.stringify({ message, conversation_id }) }).catch(() => null);
+  if (!res || res.status === 404 || !res.body) return api<ChatDone>('/v1/chat', { method: 'POST', json: { message, conversation_id } });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); throw new ApiError(res.status, d.error ?? res.statusText); }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let i: number;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+      const event = /^event: ?(.*)$/m.exec(raw)?.[1];
+      const data = raw.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.replace(/^data: ?/, '')).join('\n');
+      if (!event || !data) continue;
+      const d = JSON.parse(data);
+      if (event === 'done') return d as ChatDone;
+      if (event === 'error') throw new ApiError(502, d.error);
+      on(d as ChatStreamEvent);
+    }
+  }
+  throw new ApiError(502, "Banana couldn't answer just now. Please try again in a moment.");
+}
 
 export const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 export const compactInr = (paise: number) => {
