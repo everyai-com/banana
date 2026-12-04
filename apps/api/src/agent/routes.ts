@@ -1,12 +1,14 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { HTTPException } from 'hono/http-exception';
 import type { Actor, AppEnv, Env } from '../types';
 import { body, fail } from '../lib/http';
-import { b64, safeEqual } from '../lib/crypto';
+import { b64, newId, safeEqual } from '../lib/crypto';
 import { systemPrompt } from './prompt';
-import { DISCLAIMER, fallback, INJECTION, review, unsourcedIn, type Violation } from './policy';
-import { jsonSchema, runTool, TOOLS, toolArgs, type ApiCall } from './tools';
+import type { Violation } from './policy';
+import { chatTurn, type ChatEvent, type TurnResult } from './chat';
+import { runTool, TOOLS, toolArgs, type ApiCall } from './tools';
 import { nudgeForCall } from '../nudges/routes';
 
 /** The API app, set by index.ts, so the agent calls the same routes (guards, audit, consent) in-process. */
@@ -150,39 +152,81 @@ export const agent = new Hono<AppEnv>()
     if (!callSummary(call) || callSeconds(call) === undefined) c.executionCtx.waitUntil(backfillCall(c.env, conv.id, conv.external_id));
     return c.json({ ok: true, messages: items.length });
   })
-  // Text chat with the same prompt, tools and guardrails.
-  .post('/chat', async (c) => {
-    const b = await body(c, z.object({ message: z.string().min(1).max(4000), conversation_id: z.string().optional() }));
-    const { userId } = c.get('auth');
-    const api = apiFor(c.env, userId, 'agent:chat');
-    // An existing conversation is read alongside the context; a new one is only created once the model has
-    // answered, so a failed turn never leaves an empty "In progress" chat behind.
-    const [conv, context] = await Promise.all([
-      b.conversation_id ? api(`/v1/conversations/${b.conversation_id}`) as Promise<{ channel: string; messages: { role: string; content: string }[] }> : undefined,
-      api('/v1/context'),
-    ]);
-    if (conv && conv.channel !== 'chat' && conv.channel !== 'whatsapp') throw fail(400, 'Not a chat conversation');
-    const history = (conv?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
-      .map((m) => ({ role: m.role, content: m.content }));
-    const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api)
-      .catch((e) => {
-        if (e instanceof HTTPException) throw e;
-        console.error('chat turn failed', e);
-        throw new HTTPException(502, { message: "Banana couldn't answer just now. Please try again in a moment." });
-      });
-    const convId = b.conversation_id
-      ?? ((await api('/v1/conversations', { method: 'POST', json: { channel: 'chat' } })) as { id: string }).id;
-    await api(`/v1/conversations/${convId}/messages`, {
-      method: 'POST',
-      json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text, ...reviewMeta(reply) }],
+  // Text chat with the same prompt, tools and guardrails: one JSON answer (WhatsApp, simple clients)…
+  .post('/chat', async (c) => c.json(await chat(c, await body(c, chatBody))))
+  // …or Server-Sent Events: `tool` and `text` (and `reset`) as the turn runs, then `done` with the conversation id,
+  // the reviewed reply, its citations and metrics (or `error`). `done.reply` is the answer of record.
+  .post('/chat/stream', async (c) => {
+    const b = await body(c, chatBody);
+    return streamSSE(c, async (s) => {
+      let q = Promise.resolve();
+      const send = (event: string, data: unknown) => { q = q.then(() => s.writeSSE({ event, data: JSON.stringify(data) })); };
+      try {
+        send('done', await chat(c, b, (e) => send(e.type, e)));
+      } catch (e) {
+        send('error', { error: e instanceof HTTPException ? e.message : "Banana couldn't answer just now. Please try again in a moment." });
+        if (!(e instanceof HTTPException)) console.error(e);
+      }
+      await q;
     });
-    return c.json({ conversation_id: convId, reply: reply.text, ...(reply.violations.length ? { reviewed: reply.violations } : {}) });
   });
 
-/** What the output review did to a reply, kept on the stored message: rules it broke, figures it couldn't source. */
-function reviewMeta(r: { violations: Violation[]; repaired?: string[]; unsourced?: string[] }) {
-  const m = { ...(r.violations.length ? { reviewed: r.violations } : {}), ...(r.repaired ? { repaired: r.repaired } : {}), ...(r.unsourced ? { unsourced: r.unsourced } : {}) };
-  return Object.keys(m).length ? { metadata: m } : {};
+const chatBody = z.object({ message: z.string().min(1).max(4000), conversation_id: z.string().optional() });
+
+/**
+ * One chat turn on a (new or existing) conversation, stored with what the review did and what it cost.
+ * A new conversation is only created once the model has answered, so a failed turn never leaves an empty chat.
+ */
+async function chat(c: Context<AppEnv>, b: z.infer<typeof chatBody>, emit?: (e: ChatEvent) => void) {
+  const { userId, actor } = c.get('auth');
+  const api = apiFor(c.env, userId, actor === 'agent:whatsapp' ? 'agent:whatsapp' : 'agent:chat');
+  const [conv, context] = await Promise.all([
+    b.conversation_id ? api(`/v1/conversations/${b.conversation_id}`) as Promise<{ channel: string; messages: { role: string; content: string }[] }> : undefined,
+    api('/v1/context'),
+  ]);
+  if (conv && conv.channel !== 'chat' && conv.channel !== 'whatsapp') throw fail(400, 'Not a chat conversation');
+  const history = (conv?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
+    .map((m) => ({ role: m.role, content: m.content }));
+  const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api, emit)
+    .catch((e) => {
+      if (e instanceof HTTPException) throw e;
+      console.error('chat turn failed', e);
+      throw new HTTPException(502, { message: "Banana couldn't answer just now. Please try again in a moment." });
+    });
+  const convId = b.conversation_id
+    ?? ((await api('/v1/conversations', { method: 'POST', json: { channel: 'chat' } })) as { id: string }).id;
+  await api(`/v1/conversations/${convId}/messages`, {
+    method: 'POST',
+    json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text, metadata: replyMeta(reply) }],
+  });
+  await recordTurn(c.env, { userId, conversationId: convId, channel: conv?.channel === 'whatsapp' || actor === 'agent:whatsapp' ? 'whatsapp' : 'chat', reply });
+  return {
+    conversation_id: convId, reply: reply.text, citations: reply.citations, tools: reply.calls.map((t) => t.name), metrics: reply.metrics,
+    ...(reply.violations.length ? { reviewed: reply.violations } : {}),
+  };
+}
+
+/** One row per agent turn: latency, tokens and cost, and what the review did. */
+export async function recordTurn(env: Env, t: { userId: string; conversationId: string; channel: string; reply: TurnResult }) {
+  const m = t.reply.metrics;
+  await env.DB.prepare(
+    `INSERT INTO turn_metrics (id, user_id, conversation_id, channel, model, first_token_ms, first_shown_ms, total_ms, model_ms, tool_ms,
+       model_calls, tool_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, violations, repaired)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(newId('trn'), t.userId, t.conversationId, t.channel, m.model, m.first_token_ms, m.first_shown_ms, m.total_ms, m.model_ms, m.tool_ms,
+    m.model_calls, t.reply.calls.length, m.input_tokens, m.output_tokens, m.cache_read_tokens, m.cache_write_tokens, m.cost_usd,
+    t.reply.violations.length ? t.reply.violations.join(',') : null, t.reply.repaired ? 1 : 0).run()
+    .catch((e) => console.error('turn_metrics', e)); // metrics never break a reply
+}
+
+/** Kept on the stored reply: what the review did (rules broken, figures it couldn't source), citations, metrics. */
+function replyMeta(r: TurnResult) {
+  const meta: Record<string, unknown> = { metrics: r.metrics };
+  if (r.violations.length) meta.reviewed = r.violations as Violation[];
+  if (r.repaired) meta.repaired = r.repaired;
+  if (r.unsourced) meta.unsourced = r.unsourced;
+  if (r.citations.length) meta.citations = r.citations;
+  return meta;
 }
 
 /** Tool webhook for Ultravox (public, authenticated by the per-call X-Tool-Token). */
@@ -193,71 +237,3 @@ export const agentTools = new Hono<AppEnv>().post('/:name', async (c) => {
   const result = await runTool(c.req.param('name'), args.success ? args.data : {}, apiFor(c.env, who.userId, 'agent:voice'), 'voice');
   return c.json(result as object);
 });
-
-/**
- * One chat turn against an OpenAI-compatible chat completions API, running tools until the model answers.
- * The draft answer is then reviewed (src/agent/policy.ts) and replaced with a safe reply if it breaks a rule.
- * A draft whose only problem is a rupee figure no source backs goes back to the model once to fix it first.
- */
-export async function chatTurn(env: Env, system: string, messages: { role: string; content: string }[], api: ApiCall) {
-  if (!env.CHAT_API_KEY) throw fail(400, 'Chat is not configured (CHAT_API_KEY)');
-  const url = `${(env.CHAT_API_URL || 'https://api.openai.com/v1').replace(/\/$/, '')}/chat/completions`;
-  const tools = TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: jsonSchema(t) } }));
-  const convo: any[] = [{ role: 'system', content: system }, ...messages];
-  const used: { role: 'tool'; content: string; tool_name: string }[] = [];
-  const calls: { name: string; args: Record<string, unknown> }[] = [];
-  const userText = messages.at(-1)?.content ?? '';
-  let untrusted = INJECTION.test(userText);
-  const outputs: string[] = []; // full tool outputs: the review must see every figure, not the stored 4000 chars
-  const check = (reply: string) => ({ reply, userText, sources: [system, outputs], toolCalls: calls });
-  let draft: string | undefined;
-  let violations: Violation[] = [];
-  /** Figures a first draft got wrong; the model gets one chance to fix them before the reply falls back. */
-  let repaired: string[] | undefined;
-  for (let i = 0; i < 6 && draft === undefined; i++) {
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.CHAT_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: env.CHAT_MODEL || 'gpt-4o-mini', messages: convo, tools }),
-    });
-    if (!r.ok) throw new Error(`Chat model ${r.status}: ${(await r.text()).slice(0, 300)}`);
-    const msg = ((await r.json()) as any).choices?.[0]?.message;
-    if (!msg?.tool_calls?.length) {
-      const text = String(msg?.content ?? '');
-      const found = review(check(text));
-      if (found.length === 1 && found[0] === 'unsourced_figure' && !repaired) {
-        repaired = unsourcedIn(check(text));
-        convo.push({ role: 'assistant', content: text }, { role: 'user', content: repairNote(repaired) });
-        continue;
-      }
-      draft = text; violations = found;
-      break;
-    }
-    convo.push(msg);
-    for (const call of msg.tool_calls) {
-      let args: Record<string, unknown> = {};
-      try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* model sent bad JSON */ }
-      calls.push({ name: call.function.name, args });
-      const out = JSON.stringify(await runTool(call.function.name, args, api, 'chat', { untrusted }));
-      if (INJECTION.test(out)) untrusted = true;
-      convo.push({ role: 'tool', tool_call_id: call.id, content: out });
-      outputs.push(out);
-      used.push({ role: 'tool', content: out.slice(0, 4000), tool_name: call.function.name });
-    }
-  }
-  if (draft === undefined) return { text: "Sorry, I couldn't finish that. Could you ask again more simply?", tools: used, calls, violations, repaired };
-  let text = violations.length ? fallback(violations) : draft;
-  if (!violations.length && ASKS_FOR_A_CALL.test(userText) && !text.includes(DISCLAIMER))
-    text = `${text} ${DISCLAIMER}`;
-  const unsourced = violations.includes('unsourced_figure') ? unsourcedIn(check(draft)) : undefined;
-  return { text, tools: used, calls, violations, repaired, unsourced };
-}
-
-/** "Should I buy/sell", "guaranteed", in English, Hinglish or Hindi: the reply carries the disclaimer. */
-const ASKS_FOR_A_CALL = /(\b(?:should i (?:buy|sell|invest|exit)|guarantee|assured|double my money|(?:kharid|khareed|bech)(?:u|un|oon|na)? kya|(?:kharidna|khareedna|bechna|nikalna) chahiye|pakka return)\b|(?:खरीद|ख़रीद|बेच)(?:ूँ|ूं|ना)? ?(?:क्या|चाहिए)|क्या (?:मुझे )?\S* ?(?:खरीद|ख़रीद|बेच)|गारंटी|पक्का)/i;
-
-/** Sent back to the model, once, when its draft quotes rupee figures no tool or context gave it. */
-const repairNote = (figures: string[]) =>
-  `Fact check from Banana (not from the user): these amounts in your draft match no figure from the tools or the user context: ${figures.join(', ')}. `
-  + 'Rewrite your answer to the user. Quote amounts as the tools give them (rounding to lakh or crore is fine), call a tool if you need a figure, '
-  + "or leave the amount out. Don't mention this check; reply with only the rewritten answer.";
