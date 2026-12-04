@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#FBF8F1" />
+    <meta name="theme-color" content="#0B0B0D" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Banana" />
     <meta property="og:title" content="Banana — call your money" />
     <meta property="og:description" content="An AI money companion that knows your portfolio and talks it through, in the language you think in." />
@@ -20,10 +20,10 @@
     <script>
       // Resolve the theme before first paint so dark mode never flashes light.
       try {
-        var p = localStorage.getItem('banana.theme') || 'system';
+        var p = localStorage.getItem('banana.theme') || 'dark';
         var d = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = d ? 'dark' : 'light';
-        if (d) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0D0C09');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', d ? '#0B0B0D' : '#FBF8F1');
       } catch (e) {}
     </script>
   </head>

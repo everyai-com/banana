@@ -55,13 +55,13 @@ function Hero() {
       <div className="relative max-w-[1160px] mx-auto px-5 sm:px-8 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.1fr_1fr] gap-14 lg:gap-10 items-center">
         <div className="stagger">
           <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 pl-1.5 pr-3 h-8 text-xs text-white/75">
-            <span className="rounded-full bg-banana text-[#1A1813] px-2 h-5 grid place-items-center font-semibold text-2xs">INVITE ONLY</span>Made in India, for Indian investors
+            <span className="rounded-full bg-banana text-[#1A1813] px-2 h-5 grid place-items-center font-semibold text-2xs">INVITE ONLY</span>Made in India, for the group chat generation
           </p>
-          <h1 className="mt-6 text-[52px] leading-[0.98] sm:text-[76px] sm:leading-[0.95] font-semibold tracking-[-0.045em]">
-            Call your<br /><span className="font-serif italic font-normal tracking-[-0.02em] text-banana">money.</span>
+          <h1 className="mt-6 text-[60px] leading-[0.92] sm:text-[96px] sm:leading-[0.88] display">
+            Call your<br /><span className="text-banana">money.</span> <span className="inline-block animate-[breathe_3.6s_ease-in-out_infinite]">🍌</span>
           </h1>
           <p className="mt-6 text-lg sm:text-xl text-white/65 max-w-[34ch] leading-relaxed">
-            Banana is a money companion you can actually talk to. It knows your funds, stocks and goals, and explains them in Hindi, English or Hinglish.
+            The money app you can literally call. Banana knows your funds, stocks and goals, and explains them in Hindi, English or Hinglish. Zero jargon, zero boring-bank vibes.
           </p>
           <div className="mt-8 max-w-[440px]"><AccessForm dark /></div>
           <p className="mt-4 text-xs text-white/40">No PAN, Aadhaar or bank logins, ever</p>
@@ -141,7 +141,7 @@ function Section({ id, eyebrow, title, sub, children, className = '' }: { id?: s
     <section id={id} className={cx('scroll-mt-16 py-20 sm:py-28', className)}>
       <div className="max-w-[1160px] mx-auto px-5 sm:px-8">
         <Eyebrow className="text-banana-deep">{eyebrow}</Eyebrow>
-        <h2 className="mt-3 text-[34px] leading-[1.05] sm:text-[48px] font-semibold tracking-[-0.04em] max-w-[18ch]">{title}</h2>
+        <h2 className="mt-3 text-[34px] leading-[1.05] sm:text-[48px] display max-w-[18ch]">{title}</h2>
         {sub && <p className="mt-4 text-lg text-ink-2 max-w-[52ch]">{sub}</p>}
         <div className="mt-12">{children}</div>
       </div>
@@ -162,13 +162,13 @@ function Story() {
         <div key={t} className="flex items-center gap-3 rounded-xl bg-card ring-1 ring-line px-3 h-11 text-sm"><span>{i}</span><span className="flex-1 truncate">{t}</span><span className="text-xs text-ink-3">{s}</span></div>))}</div> },
   ];
   return (
-    <Section id="how" eyebrow="How it works" title={<>Your money, <span className="font-serif italic font-normal">on the phone.</span></>}
+    <Section id="how" eyebrow="How it works" title={<>Your money, <span className="text-banana-deep">on the phone.</span></>}
       sub="No dashboards to learn and no jargon. You pick up the phone, and Banana already knows the context.">
       <ol className="grid gap-4 md:grid-cols-3">
         {steps.map(({ Icon, title, body, art }, i) => (
           <li key={title} className="group rounded-[var(--radius-card)] bg-sunken/70 ring-1 ring-line p-6 flex flex-col transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop)] duration-300">
             <div className="flex items-center gap-3"><span className="grid place-items-center h-10 w-10 rounded-xl bg-card ring-1 ring-line"><Icon size={18} /></span><span className="num text-sm text-ink-3">0{i + 1}</span></div>
-            <h3 className="mt-5 text-xl font-semibold tracking-[-0.02em]">{title}</h3>
+            <h3 className="mt-5 text-xl display">{title}</h3>
             <p className="mt-2 text-ink-2 text-[15px] leading-relaxed flex-1">{body}</p>
             <div className="mt-6 pointer-events-none">{art}</div>
           </li>
@@ -189,7 +189,7 @@ function Bento() {
           </div>
         </Tile>
         <Tile className="md:col-span-2" Icon={Languages} title="Speaks like you do" body="Hindi, English or Hinglish, switching mid-sentence the way you do.">
-          <p className="mt-6 text-3xl font-serif italic text-banana-deep">“Thoda samjhao”</p>
+          <p className="mt-6 text-3xl display text-banana-deep">“Thoda samjhao”</p>
         </Tile>
         <Tile className="md:col-span-2" Icon={Target} title="Goals with a plan" body="A house, a wedding, retirement. See what each needs a month, with no rosy return assumptions." />
         <Tile className="md:col-span-2" Icon={MessageCircle} title="Call, chat or WhatsApp" body="Same Banana, same memory, on whichever channel is closest." />
@@ -202,7 +202,7 @@ function Bento() {
 const Tile = ({ Icon, title, body, children, className = '' }: { Icon: typeof Lock; title: string; body: string; children?: ReactNode; className?: string }) => (
   <div className={cx('rounded-[var(--radius-card)] bg-card ring-1 ring-line shadow-[var(--shadow-card)] p-6 sm:p-7 overflow-hidden', className)}>
     <Icon size={20} className="text-ink-2" />
-    <h3 className="mt-4 text-lg font-semibold tracking-[-0.02em]">{title}</h3>
+    <h3 className="mt-4 text-lg display">{title}</h3>
     <p className="mt-1.5 text-ink-2 text-[15px] leading-relaxed max-w-[48ch]">{body}</p>
     {children}
   </div>
@@ -224,7 +224,7 @@ function Trust() {
         <div className="grid lg:grid-cols-[1fr_1.4fr] gap-12">
           <div>
             <Eyebrow className="text-banana">Trust & safety</Eyebrow>
-            <h2 className="mt-3 text-[34px] leading-[1.05] sm:text-[48px] font-semibold tracking-[-0.04em]">Built to be trusted with <span className="font-serif italic font-normal text-banana">money talk.</span></h2>
+            <h2 className="mt-3 text-[34px] leading-[1.05] sm:text-[48px] display">Built to be trusted with <span className="text-banana">money talk.</span></h2>
             <p className="mt-4 text-lg text-white/60 max-w-[40ch]">The rules are written into the product, not a policy page. Banana is an educational companion, not a SEBI-registered investment adviser.</p>
             <div className="mt-8 inline-flex items-center gap-3 rounded-2xl bg-white/5 ring-1 ring-white/10 px-4 py-3 text-sm text-white/75"><FileLock2 size={18} className="text-banana" />Every agent read and every write is audit-logged.</div>
           </div>
@@ -272,7 +272,7 @@ function FinalCta() {
       <div className="grain relative overflow-hidden max-w-[1160px] mx-auto rounded-[32px] bg-banana text-[#1A1813] px-6 py-14 sm:px-14 sm:py-20">
         <img src="/banana.svg" alt="" aria-hidden className="absolute -right-10 -bottom-16 h-72 w-72 rotate-12 opacity-90 sm:h-96 sm:w-96" />
         <div className="relative max-w-[520px]">
-          <h2 className="text-[34px] leading-[1.05] sm:text-[52px] font-semibold tracking-[-0.04em]">Get your invite.</h2>
+          <h2 className="text-[34px] leading-[1.05] sm:text-[52px] display">Get your invite.</h2>
           <p className="mt-3 text-lg text-[#1A1813]/70">We're letting people in a few at a time. Leave your email and we'll send yours when it's ready.</p>
           <div className="mt-8"><AccessForm /></div>
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { haptic } from './haptics';
 
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T>();
@@ -24,7 +25,7 @@ export function Card({ children, className = '', pad = true }: { children: React
 export function CardHead({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 mb-4 min-w-0">
-      <div className="min-w-0"><h2 className="font-semibold text-base tracking-[-0.01em]">{title}</h2>{sub && <p className="text-ink-3 text-sm mt-0.5">{sub}</p>}</div>
+      <div className="min-w-0"><h2 className="display text-lg">{title}</h2>{sub && <p className="text-ink-3 text-sm mt-0.5">{sub}</p>}</div>
       {action}
     </div>
   );
@@ -35,7 +36,7 @@ export function PageHead({ title, sub, action, eyebrow }: { title: string; sub?:
     <header className="flex flex-wrap items-end justify-between gap-4 mb-6 sm:mb-8 animate-rise">
       <div className="min-w-0">
         {eyebrow && <p className="text-ink-2 text-sm mb-1">{eyebrow}</p>}
-        <h1 className="text-2xl sm:text-3xl display">{title}</h1>
+        <h1 className="text-[30px] leading-[1.02] sm:text-4xl display">{title}</h1>
         {sub && <p className="text-ink-2 text-sm sm:text-base mt-1.5 max-w-[60ch]">{sub}</p>}
       </div>
       {action}
@@ -58,18 +59,18 @@ export function Pill({ children, tone = 'neutral', className = '' }: { children:
 type BtnVariant = 'primary' | 'banana' | 'ghost' | 'outline' | 'danger';
 const BTN: Record<BtnVariant, string> = {
   primary: 'bg-ink text-paper hover:opacity-90 shadow-[0_1px_0_rgba(255,255,255,.08)_inset]',
-  banana: 'bg-banana text-[#1A1813] hover:brightness-105 shadow-[0_1px_0_rgba(255,255,255,.5)_inset,0_1px_2px_rgba(138,100,0,.25)]',
+  banana: 'bg-banana text-on-banana hover:brightness-105 shadow-[0_1px_0_rgba(255,255,255,.5)_inset,0_8px_24px_-10px_rgba(255,212,59,.7)]',
   ghost: 'text-ink-2 hover:bg-sunken hover:text-ink',
   outline: 'border border-line-strong bg-card hover:bg-sunken',
   danger: 'text-loss hover:bg-loss-soft',
 };
 export function Button({ children, variant = 'primary', className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BtnVariant }) {
-  return <button {...p} className={cx('press inline-flex items-center justify-center gap-2 rounded-xl px-4 h-10 text-sm font-semibold disabled:opacity-45 disabled:cursor-not-allowed', BTN[variant], className)}>{children}</button>;
+  return <button {...p} className={cx('press inline-flex items-center justify-center gap-2 rounded-full px-4 h-10 text-sm font-bold disabled:opacity-45 disabled:cursor-not-allowed', BTN[variant], className)}>{children}</button>;
 }
 
 /** Same look as Button, for links. */
 export function LinkButton({ children, variant = 'primary', className = '', ...p }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: BtnVariant }) {
-  return <a {...p} className={cx('press inline-flex items-center justify-center gap-2 rounded-xl px-4 h-10 text-sm font-semibold', BTN[variant], className)}>{children}</a>;
+  return <a {...p} className={cx('press inline-flex items-center justify-center gap-2 rounded-full px-4 h-10 text-sm font-bold', BTN[variant], className)}>{children}</a>;
 }
 
 /** Pill-shaped segmented control. */
@@ -78,7 +79,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
   return (
     <div role="tablist" className={cx('inline-flex max-w-full overflow-x-auto no-scrollbar rounded-full bg-sunken p-0.5', className)}>
       {options.map(([v, label]) => (
-        <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)}
+        <button key={v} role="tab" aria-selected={value === v} onClick={() => { haptic.tap(); onChange(v); }}
           className={cx('press shrink-0 rounded-full font-medium whitespace-nowrap', size === 'sm' ? 'h-7 px-2.5 text-xs' : 'h-8 px-3.5 text-sm',
             value === v ? 'bg-card text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)] dark:bg-line-strong' : 'text-ink-3 hover:text-ink')}>{label}</button>
       ))}
@@ -90,7 +91,7 @@ export function Field({ label, hint, ...p }: React.InputHTMLAttributes<HTMLInput
   return (
     <label className="block">
       <span className="text-sm font-medium text-ink-2">{label}</span>
-      <input {...p} className="mt-1.5 w-full h-12 rounded-xl border border-line-strong bg-card px-3.5 text-base outline-none transition placeholder:text-ink-3/70 hover:border-ink-3 focus:border-ink focus:ring-4 focus:ring-banana/35" />
+      <input {...p} className="mt-1.5 w-full h-12 rounded-2xl border border-line-strong bg-card px-4 text-base outline-none transition placeholder:text-ink-3/70 hover:border-ink-3 focus:border-ink focus:ring-4 focus:ring-banana/35" />
       {hint && <span className="text-xs text-ink-3 mt-1.5 block">{hint}</span>}
     </label>
   );
@@ -98,7 +99,7 @@ export function Field({ label, hint, ...p }: React.InputHTMLAttributes<HTMLInput
 
 export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => { haptic.tap(); onChange(!on); }}
       className={cx('relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50', on ? 'bg-gain' : 'bg-line-strong')}>
       <span className={cx('absolute top-[3px] h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-all duration-300 ease-[var(--ease-spring)]', on ? 'left-[21px]' : 'left-[3px]')} />
     </button>
@@ -157,8 +158,8 @@ export function useCountUp(target: number | undefined, ms = 900) {
 export function Empty({ icon = '🍌', title, sub, action }: { icon?: ReactNode; title: string; sub?: string; action?: ReactNode }) {
   return (
     <div className="text-center py-10 px-4 animate-fade">
-      <div className="mx-auto mb-4 grid place-items-center h-14 w-14 rounded-2xl bg-sunken text-2xl text-ink-3 [&>svg]:h-6 [&>svg]:w-6">{icon}</div>
-      <p className="font-semibold">{title}</p>
+      <div className="mx-auto mb-4 grid place-items-center h-16 w-16 rounded-[22px] bg-sunken text-2xl text-ink-3 [&>svg]:h-6 [&>svg]:w-6">{icon}</div>
+      <p className="display text-lg">{title}</p>
       {sub && <p className="text-sm text-ink-3 mt-1 max-w-[36ch] mx-auto">{sub}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
