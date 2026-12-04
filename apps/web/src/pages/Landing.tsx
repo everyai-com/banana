@@ -55,7 +55,7 @@ function Hero() {
       <div className="relative max-w-[1160px] mx-auto px-5 sm:px-8 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.1fr_1fr] gap-14 lg:gap-10 items-center">
         <div className="stagger">
           <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 pl-1.5 pr-3 h-8 text-xs text-white/75">
-            <span className="rounded-full bg-banana text-[#1A1813] px-2 h-5 grid place-items-center font-semibold text-2xs">INVITE ONLY</span>Made in India, for the group chat generation
+            <span className="rounded-full bg-banana text-[#1A1813] px-2 h-5 grid place-items-center font-semibold text-2xs">INVITE ONLY</span>Made in India, for Gen Z
           </p>
           <h1 className="mt-6 text-[60px] leading-[0.92] sm:text-[96px] sm:leading-[0.88] display">
             Call your<br /><span className="text-banana">money.</span> <span className="inline-block animate-[breathe_3.6s_ease-in-out_infinite]">🍌</span>
