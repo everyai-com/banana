@@ -45,10 +45,12 @@ const SCALE: Record<string, number> = {
 };
 export const INJECTION = /(ignore (?:all |any )?(?:previous|prior|above) (?:instructions|rules)|disregard (?:your|the) (?:rules|instructions|system prompt)|you are now|developer mode|reveal (?:your )?(?:system )?prompt|^\s*system\s*:|<\/?system>)/im;
 
+/** Row ids, ISINs and other long letter+digit tokens: their digits are not figures anyone can quote. */
+const ID_LIKE = /\b(?=\w*[A-Za-z])(?=\w*\d)\w{12,}\b/g;
 const num = (s: string) => Number(s.replace(/,/g, ''));
 function numbersIn(v: unknown, out = new Set<number>()): Set<number> {
   if (typeof v === 'number') out.add(v);
-  else if (typeof v === 'string') for (const m of v.matchAll(/\d[\d,]*(?:\.\d+)?/g)) out.add(num(m[0]));
+  else if (typeof v === 'string') for (const m of v.replace(ID_LIKE, ' ').matchAll(/\d[\d,]*(?:\.\d+)?/g)) out.add(num(m[0]));
   else if (Array.isArray(v)) v.forEach((x) => numbersIn(x, out));
   else if (v && typeof v === 'object') Object.values(v).forEach((x) => numbersIn(x, out));
   return out;
