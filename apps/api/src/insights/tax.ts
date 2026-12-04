@@ -17,6 +17,8 @@ export interface TaxHolding {
 }
 
 type TaxClass = 'equity' | 'debt' | 'other';
+/** Interest-bearing or exempt products: FD interest is income at slab, PPF/EPF are exempt, NPS has its own rules. Not capital gains. */
+export const NOT_CAPITAL_GAINS = new Set(['fd', 'ppf', 'epf', 'nps', 'cash']);
 export function taxClass(h: { asset_type: string; name: string; fund_category?: string | null }): TaxClass {
   if (h.asset_type === 'equity') return 'equity';
   if (h.asset_type === 'mutual_fund' || h.asset_type === 'etf') {
@@ -84,7 +86,7 @@ export function taxView(holdings: TaxHolding[], txns: TxnRow[], today: string) {
     lotsByKey.set(k, lots);
   }
 
-  const unrealised = holdings.filter((h) => h.quantity > 0).map((h) => {
+  const unrealised = holdings.filter((h) => h.quantity > 0 && !NOT_CAPITAL_GAINS.has(h.asset_type)).map((h) => {
     const k = key(h.asset_type, h.symbol);
     const cls = taxClass(h);
     const lots = (lotsByKey.get(k) ?? []).map((l) => ({ ...l }));
@@ -173,6 +175,7 @@ export function taxView(holdings: TaxHolding[], txns: TxnRow[], today: string) {
     notes: [
       `Rates used: equity STCG ${STCG_RATE}%, LTCG ${LTCG_RATE}% above ₹1.25 lakh a year; debt funds bought from April 2023 at your slab rate. Cess and surcharge are not included.`,
       ...(unrealised.some((u) => u.dates_estimated) ? ['Some purchase dates are unknown, so we used the date the holding was added. Import a CAS statement for exact dates.'] : []),
+      'FDs, PPF, EPF, NPS and cash are left out: their growth is interest or exempt, not a capital gain.',
       'Pre-2018 grandfathering, STT and exit loads are not modelled. A chartered accountant can confirm your actual tax.',
     ],
   };
