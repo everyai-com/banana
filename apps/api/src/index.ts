@@ -18,6 +18,8 @@ import { brokers } from './brokers/routes';
 import { runAlerts } from './alerts/engine';
 import { refreshQuotes } from './alerts/prices';
 import { admin, connections, waitlistJoin } from './routes/admin';
+import { nudges, pushDevices } from './nudges/routes';
+import { nudgePhase, runNudges } from './nudges/engine';
 
 const app = new Hono<AppEnv>();
 
@@ -52,6 +54,8 @@ v1.route('/', agent); // /v1/voice/calls, /v1/chat
 v1.route('/brokers', brokers);
 v1.route('/connections', connections);
 v1.route('/admin', admin);
+v1.route('/nudges', nudges);
+v1.route('/push', pushDevices);
 // Extension point: mount new feature routers here (e.g. /v1/voice for Ultravox tools, /v1/whatsapp).
 app.route('/v1', v1);
 
@@ -73,6 +77,9 @@ export default {
       const types = event.cron === '30 2 * * *' ? ['mutual_fund', 'equity', 'etf'] : ['equity', 'etf'];
       console.log('holding prices', JSON.stringify(await refreshHoldingPrices(env, { types }).catch((e) => ({ error: String(e) }))));
       console.log('alerts', JSON.stringify(await runAlerts(env)));
+      // Proactive nudges (at most one per user per IST day): calendar ones at 8:00, market ones through the session.
+      const phase = nudgePhase(event.cron, event.scheduledTime);
+      if (phase) console.log('nudges', JSON.stringify(await runNudges(env, new Date(event.scheduledTime), phase).catch((e) => ({ error: String(e) }))));
     })());
   },
 };
