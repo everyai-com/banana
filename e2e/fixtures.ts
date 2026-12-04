@@ -15,9 +15,22 @@ export async function signIn(page: Page, email: string, password = PASSWORD) {
   return token;
 }
 
-/** Waits until no loading skeleton is left on screen. */
+/** A throwaway user for tests that write (chat, calls), so the demo accounts stay clean. Deleted after the test. */
+export async function withFreshUser(page: Page, run: () => Promise<void>) {
+  const email = `e2e+${Date.now()}-${Math.random().toString(36).slice(2, 7)}@banana.dev`;
+  const res = await page.request.post(`${API}/v1/auth/sign-up/email`, {
+    data: { name: 'E2E Tester', email, password: PASSWORD, consents: { terms: true, privacy: true } } });
+  expect(res.ok(), `sign-up: ${res.status()}`).toBeTruthy();
+  const token = res.headers()['set-auth-token'] ?? (await res.json()).token;
+  await page.addInitScript((t) => localStorage.setItem('banana.token', t), token);
+  try { await run(); } finally {
+    await page.request.delete(`${API}/v1/account`, { headers: { Authorization: `Bearer ${token}` }, data: { confirm: 'DELETE' } });
+  }
+}
+
+/** Waits until no loading skeleton is left on screen (ui.tsx Skeleton/SkLine use .skeleton). */
 export async function settled(page: Page) {
-  await expect(page.locator('.animate-pulse')).toHaveCount(0);
+  await expect(page.locator('.skeleton, .animate-pulse')).toHaveCount(0);
 }
 
 type Problems = { problems: string[]; allow: (re: RegExp) => void };
