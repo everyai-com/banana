@@ -14,6 +14,7 @@ import { whatsappRoutes } from './whatsapp/routes';
 import { brokers } from './brokers/routes';
 import { runAlerts } from './alerts/engine';
 import { refreshQuotes } from './alerts/prices';
+import { admin, connections, waitlistJoin } from './routes/admin';
 
 const app = new Hono<AppEnv>();
 
@@ -24,6 +25,7 @@ app.get('/', (c) => c.json({ name: 'banana-api', ok: true, emoji: '🍌' }));
 app.route('/v1/auth', auth);
 app.route('/v1/agent-tools', agentTools); // Ultravox tool calls, authed by a per-call token
 app.route('/v1/whatsapp', whatsappRoutes()); // public; Meta-signed
+app.route('/v1/waitlist', waitlistJoin);
 
 // Everything below needs a user session or a service token acting for a user.
 const v1 = new Hono<AppEnv>();
@@ -42,6 +44,8 @@ v1.route('/context', context);
 v1.route('/account', account);
 v1.route('/', agent); // /v1/voice/calls, /v1/chat
 v1.route('/brokers', brokers);
+v1.route('/connections', connections);
+v1.route('/admin', admin);
 // Extension point: mount new feature routers here (e.g. /v1/voice for Ultravox tools, /v1/whatsapp).
 app.route('/v1', v1);
 

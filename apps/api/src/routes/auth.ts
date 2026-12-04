@@ -54,7 +54,7 @@ export const auth = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
   .get('/me', requireAuth, async (c) => {
-    const u = await c.env.DB.prepare('SELECT id, name, email, phone, locale, created_at FROM users WHERE id = ?')
+    const u = await c.env.DB.prepare('SELECT id, name, email, phone, locale, role, created_at FROM users WHERE id = ?')
       .bind(c.get('auth').userId).first();
     return c.json({ user: u });
   });

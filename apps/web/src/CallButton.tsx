@@ -34,21 +34,22 @@ export function CallButton() {
 
   const live = status !== 'idle' && status !== 'disconnected';
   return (
-    <section className="bg-white rounded-2xl shadow p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div><h2 className="font-semibold">Talk to Banana</h2>
-          <p className="text-xs text-stone-500">Education only, not investment advice.</p></div>
-        <button onClick={live ? stop : start}
-          className={`rounded-full px-5 py-2 font-semibold ${live ? 'bg-red-500 text-white' : 'bg-yellow-400 hover:bg-yellow-300'}`}>
-          {live ? `End call (${status})` : '📞 Call'}
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div><p className="text-sm font-medium">Talk it through</p>
+          <p className="text-xs text-ink-2">{live ? `Live · ${status}` : 'Hindi, English or Hinglish'}</p></div>
+        <button onClick={live ? stop : start} aria-label={live ? 'End call' : 'Call Banana'}
+          className={`shrink-0 rounded-full h-10 px-4 text-sm font-semibold transition ${live ? 'bg-loss text-white animate-pulse' : 'bg-ink text-white hover:bg-ink/85'}`}>
+          {live ? 'End' : '📞 Call'}
         </button>
       </div>
-      {err && <p className="text-red-600 text-sm">{err}</p>}
+      {err && <p className="text-loss text-xs">{err}</p>}
       {lines.length > 0 && (
-        <div className="text-sm space-y-1 max-h-48 overflow-y-auto">
+        <div className="text-xs space-y-1 max-h-40 overflow-y-auto bg-card rounded-xl p-2">
           {lines.map((l, i) => <p key={i}><b>{l.speaker === 'user' ? 'You' : 'Banana'}:</b> {l.text}</p>)}
         </div>
       )}
-    </section>
+      <p className="text-[10px] text-ink-3">Education only, not investment advice.</p>
+    </div>
   );
 }

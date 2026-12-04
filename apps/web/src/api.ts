@@ -33,3 +33,76 @@ export interface Summary {
 }
 export interface Goal { id: string; name: string; target_paise: number; current_paise: number; target_date: string | null }
 export interface Conversation { id: string; channel: string; summary: string | null; started_at: string }
+
+// ---- Dashboard types ----
+export type Role = 'user' | 'admin';
+export interface Me { id: string; name: string; email: string; phone: string | null; locale: string; role: Role; created_at: string }
+export interface Holding {
+  id: string; asset_type: string; symbol: string | null; name: string; exchange: string | null;
+  quantity: number; avg_cost_paise: number; last_price_paise: number | null; price_updated_at: string | null;
+}
+export interface GoalFull extends Goal { category: string; monthly_sip_paise: number; priority: number; status: string }
+export interface Message { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; content: string; tool_name: string | null; created_at: string }
+export interface ConversationFull extends Conversation { status: string; ended_at: string | null; duration_sec: number | null; external_id: string | null }
+export interface Alert { id: string; kind: string; title: string; body: string | null; channel: string; status: string; triggered_at: string | null; created_at: string }
+export interface ConnectedApp { id: string; provider: string; status: string; detail: string | null; connected_at: string; last_sync_at: string | null }
+export interface Consent { purpose: string; granted: number; version: string; channel: string; created_at: string }
+export interface VaultItem { id: string; kind: string; label: string; created_at: string }
+export interface MemoryFact { id: string; category: string; fact: string; source: string; created_at: string }
+export interface Profile {
+  age?: number; city?: string; occupation?: string; monthly_income_paise?: number; monthly_expense_paise?: number;
+  dependents?: number; risk_profile?: string; investment_horizon?: string; tax_regime?: string; experience?: string;
+}
+export interface AuditEntry { id: string; actor: string; action: string; target_type: string | null; created_at: string }
+export interface AdminStats { users: number; waitlist: number; conversations: number; conversations_7d: number }
+export interface AdminUser { id: string; name: string; email: string; role: Role; created_at: string; conversations: number; last_seen_at: string | null }
+export interface WaitlistEntry { id: string; email: string | null; phone?: string | null; note?: string | null; name: string | null; source: string | null; status: string; created_at: string }
+export interface AdminConversation extends ConversationFull { user_name: string; user_id: string; message_count: number }
+
+type Items<T> = { items: T[] };
+const items = <T,>(p: string) => api<Items<T>>(p).then((r) => r.items);
+
+export const Api = {
+  me: () => api<{ user: Me }>('/v1/auth/me').then((r) => r.user),
+  login: (email: string, password: string) => api<{ token: string }>('/v1/auth/login', { method: 'POST', json: { email, password } }),
+  signup: (b: { name: string; email: string; password: string; phone?: string }) =>
+    api<{ token: string }>('/v1/auth/signup', { method: 'POST', json: { ...b, consents: { terms: true, privacy: true } } }),
+  logout: () => api('/v1/auth/logout', { method: 'POST' }),
+  summary: () => api<Summary>('/v1/portfolio/summary'),
+  holdings: () => items<Holding>('/v1/holdings'),
+  goals: () => items<GoalFull>('/v1/goals'),
+  conversations: (channel?: string) => items<ConversationFull>(`/v1/conversations${channel ? `?channel=${channel}` : ''}`),
+  conversation: (id: string) => api<ConversationFull & { messages: Message[] }>(`/v1/conversations/${id}`),
+  alerts: () => items<Alert>('/v1/alerts'),
+  updateAlert: (id: string, status: string) => api(`/v1/alerts/${id}`, { method: 'PATCH', json: { status } }),
+  connections: () => items<ConnectedApp>('/v1/connections'),
+  disconnect: (id: string) => api(`/v1/connections/${id}/disconnect`, { method: 'POST' }),
+  consents: () => items<Consent>('/v1/consents'),
+  setConsent: (purpose: string, granted: boolean) => api('/v1/consents', { method: 'POST', json: { purpose, granted } }),
+  vault: () => items<VaultItem>('/v1/vault'),
+  profile: () => api<Profile>('/v1/profile'),
+  updateProfile: (p: Profile) => api<Profile>('/v1/profile', { method: 'PATCH', json: p }),
+  memory: () => items<MemoryFact>('/v1/profile/memory'),
+  forget: (id: string) => api(`/v1/profile/memory/${id}`, { method: 'DELETE' }),
+  audit: () => items<AuditEntry>('/v1/audit'),
+  chat: (message: string, conversation_id?: string) => api<{ conversation_id: string; reply: string }>('/v1/chat', { method: 'POST', json: { message, conversation_id } }),
+  admin: {
+    stats: () => api<AdminStats>('/v1/admin/stats'),
+    users: () => items<AdminUser>('/v1/admin/users'),
+    waitlist: () => items<WaitlistEntry>('/v1/admin/waitlist'),
+    setWaitlist: (id: string, status: string) => api(`/v1/admin/waitlist/${id}`, { method: 'PATCH', json: { status } }),
+    conversations: () => items<AdminConversation>('/v1/admin/conversations'),
+    conversation: (id: string) => api<AdminConversation & { messages: Message[] }>(`/v1/admin/conversations/${id}`),
+  },
+};
+
+export const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+export const compactInr = (paise: number) => {
+  const r = paise / 100, a = Math.abs(r);
+  if (a >= 1e7) return `₹${(r / 1e7).toFixed(2)} Cr`;
+  if (a >= 1e5) return `₹${(r / 1e5).toFixed(2)} L`;
+  return inr(paise);
+};
+export const when = (s: string | null) => s ? new Date(s.replace(' ', 'T') + (s.includes('Z') ? '' : 'Z')).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
+export const day = (s: string | null) => s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+export const dur = (sec: number | null) => sec == null ? '' : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`;
