@@ -9,13 +9,13 @@ const config: CapacitorConfig = {
   appId: 'com.everyai.banana',
   appName: 'Banana',
   webDir: 'dist',
-  backgroundColor: '#FBF8F1',
+  backgroundColor: '#0B0B0D', // dark-first, as apps/web
   ios: {
     contentInset: 'never', // the web app pads itself with env(safe-area-inset-*)
     limitsNavigationsToAppBoundDomains: false,
   },
   plugins: {
-    SplashScreen: { launchAutoHide: false, backgroundColor: '#FBF8F1', showSpinner: false, launchFadeOutDuration: 200 },
+    SplashScreen: { launchAutoHide: false, backgroundColor: '#0B0B0D', showSpinner: false, launchFadeOutDuration: 200 },
   },
 };
 

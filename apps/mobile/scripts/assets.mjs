@@ -22,18 +22,13 @@ await writeFile(new URL('AppIcon.appiconset/Contents.json', xcassets), JSON.stri
   info: { author: 'xcode', version: 1 },
 }, null, 2) + '\n');
 
-// Splash: the banana on the paper colour, light and dark, centred (the storyboard aspect-fills a 2732 square).
+// Splash: the banana on the dark paper (the app is dark-first), centred; the storyboard aspect-fills a 2732 square.
 const Z = 2732, b = 520;
-const splash = async (paper, file) => sharp({ create: { width: Z, height: Z, channels: 3, background: paper } })
+await sharp({ create: { width: Z, height: Z, channels: 3, background: '#0B0B0D' } })
   .composite([{ input: await glyph(b), left: (Z - b) / 2, top: (Z - b) / 2 }]).removeAlpha().png()
-  .toFile(new URL(`Splash.imageset/${file}`, xcassets).pathname);
-await splash('#FBF8F1', 'splash-light.png');
-await splash('#0D0C09', 'splash-dark.png');
+  .toFile(new URL('Splash.imageset/splash.png', xcassets).pathname);
 await writeFile(new URL('Splash.imageset/Contents.json', xcassets), JSON.stringify({
-  images: [
-    { idiom: 'universal', filename: 'splash-light.png', scale: '1x' },
-    { idiom: 'universal', filename: 'splash-dark.png', scale: '1x', appearances: [{ appearance: 'luminosity', value: 'dark' }] },
-  ],
+  images: [{ idiom: 'universal', filename: 'splash.png', scale: '1x' }],
   info: { author: 'xcode', version: 1 },
 }, null, 2) + '\n');
 console.log('icon and splash written');
