@@ -221,11 +221,12 @@ export const TOOLS: ToolDef[] = [
     },
     timeout: '25s',
     run: async (a, api, channel) => {
-      const t = (await api('/v1/thesis', { method: 'POST', json: { query: String(a.query), kind: a.kind || undefined, deadline_ms: channel === 'voice' ? 9000 : 20000 } })) as any;
+      const t = (await api('/v1/thesis', { method: 'POST', json: { query: String(a.query), kind: a.kind || undefined, deadline_ms: 9000 } })) as any;
       const texts = (ps: any[] = []) => ps.map((p) => p.text);
       // Compact: the model quotes figures from these; sources and the rest are on the Thesis screen.
       const facts = (n: number) => (t.facts as any[]).filter((f) => !f.quote_only && !f.label.startsWith('News: ') && f.label !== 'About the company').slice(0, n)
         .map((f) => `${f.label}: ${f.display}`);
+      // On the deadline the verified draft comes back and the review finishes in the background for the screen.
       const common = { thesis_id: t.id, on_screen: 'The full thesis, with every source, is on the Thesis screen.', red_flags: texts(t.red_flags), price_data_as_of: t.price_data_as_of };
       if (channel === 'voice')
         return { ...common, name: t.instrument?.name, spoken_summary: t.spoken_summary, fit: texts(t.fit?.points).slice(0, 2), key_facts: facts(12) };

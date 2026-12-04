@@ -18,6 +18,10 @@ import { classifyFund } from '../insights/funds';
 export const THESIS_DISCLAIMER = 'Research and education, not investment advice or a recommendation to buy, sell or hold. Banana is not a SEBI-registered investment adviser or research analyst. Past returns do not predict future returns; investments are subject to market risk.';
 export const LEGAL_NOTE = 'Open legal question: whether a personalised, AI-written bull and bear case on a named security counts as "research" under the SEBI (Research Analysts) Regulations is not settled for Banana yet. Until it is, theses carry no rating, target or recommendation, and valuations and returns use prices at least 30 days old (SEBI circular of 8 May 2026 on price data for education).';
 const VERSION = 'v1';
+/** Sources change slowly (quarterly results, prices lagged 30 days), and the morning cron re-warms them. */
+const SOURCE_TTL = 24 * HOUR;
+/** A finished thesis is shared for a day; news in it is up to a day old. */
+const THESIS_TTL = 24 * HOUR;
 
 export interface Thesis {
   id: string; kind: Kind;
@@ -93,7 +97,7 @@ export async function resolve(env: Env, query: string, kind: Kind | undefined, f
     if (best) return { kind: 'fund', code: String(best.schemeCode) };
     if (kind === 'fund') throw new NotFound(`No mutual fund matches "${q}"`);
   }
-  const loadScreener = (sym: string) => cache(`scr:${sym.toUpperCase()}`, 12 * HOUR, () => fetchScreener(sym, f));
+  const loadScreener = (sym: string) => cache(`scr:${sym.toUpperCase()}`, SOURCE_TTL, () => fetchScreener(sym, f));
   if (/^[A-Za-z0-9&-]{2,20}$/.test(q)) {
     const sc = await loadScreener(q);
     if (sc) return { kind: 'stock', symbol: sc.symbol, sc };
@@ -115,23 +119,23 @@ async function analyse(env: Env, r: Resolved, query: string, f: typeof fetch, la
   }).then((x) => x ?? []).catch(() => [] as WebItem[]);
   if (r.kind === 'stock') {
     const sc = r.sc;
-    const yahoo = (sym: string, exchange: 'NSE' | 'BSE' = 'NSE') => cache<PriceHistory>(`px:${sym}:${exchange}`, 6 * HOUR, () => fetchPriceHistory(sym, exchange, f));
+    const yahoo = (sym: string, exchange: 'NSE' | 'BSE' = 'NSE') => cache<PriceHistory>(`px:${sym}:${exchange}`, SOURCE_TTL, () => fetchPriceHistory(sym, exchange, f));
     const web = webFor(sc.name);
     const [pe, peers, px] = await Promise.all([
-      sc.company_id ? cache(`pe:${sc.company_id}:${sc.consolidated ? 'c' : 's'}`, 12 * HOUR, () => fetchPeHistory(sc.company_id!, sc.consolidated, f)) : null,
+      sc.company_id ? cache(`pe:${sc.company_id}:${sc.consolidated ? 'c' : 's'}`, SOURCE_TTL, () => fetchPeHistory(sc.company_id!, sc.consolidated, f)) : null,
       sc.industry.path ? cache(`peers:${sc.industry.path}`, 24 * HOUR, () => fetchIndustryPeers(sc.industry.path!, f)) : null,
       sc.nse_symbol ? yahoo(sc.nse_symbol) : sc.bse_symbol ? yahoo(sc.bse_symbol, 'BSE') : /^\d+$/.test(sc.symbol) ? null : yahoo(sc.symbol),
     ]);
     const peerPx: Record<string, PriceHistory | null> = {};
     if (peers && lagDays > 0) {
       await Promise.all(peersOf(sc, peers.peers).filter((p) => p.symbol && !/^\d+$/.test(p.symbol)).map(async (p) => {
-        peerPx[p.symbol!] = await timed(yahoo(p.symbol!), 4000, null);
+        peerPx[p.symbol!] = await timed(yahoo(p.symbol!), 2000, null);
       }));
     }
     return { a: analyzeStock({ query, sc, pe, peers, peerPx, px, web: [], today: day, lagDays }), web };
   }
   if (r.kind === 'fund') {
-    const mf = (code: string) => cache<FundHistory>(`mf:${code}`, 12 * HOUR, () => fetchFundHistory(code, f));
+    const mf = (code: string) => cache<FundHistory>(`mf:${code}`, SOURCE_TTL, () => fetchFundHistory(code, f));
     const fund = await mf(r.code);
     if (!fund) throw new NotFound(`No mutual fund with scheme code ${r.code}`);
     const info = classifyFund(String(fund.meta.scheme_name ?? ''), String(fund.meta.scheme_category ?? ''));
@@ -324,15 +328,15 @@ export async function buildThesis(env: Env, o: BuildOpts): Promise<Thesis> {
     return memo.get(key) as Promise<never>;
   };
   if (/^[A-Za-z][A-Za-z0-9&-]{1,19}$/.test(o.query.trim()) && o.kind !== 'fund' && o.kind !== 'ipo')
-    void c(`px:${o.query.trim().toUpperCase()}:NSE`, 6 * HOUR, () => fetchPriceHistory(o.query.trim(), 'NSE', f)).catch(() => null);
+    void c(`px:${o.query.trim().toUpperCase()}:NSE`, SOURCE_TTL, () => fetchPriceHistory(o.query.trim(), 'NSE', f)).catch(() => null);
   const [r, user] = await Promise.all([resolve(env, o.query, o.kind, f, c), userP]);
   mark('resolved_ms');
   const keyOf = (x: Resolved) => (x.kind === 'stock' ? `stock:${x.symbol.toUpperCase()}` : x.kind === 'fund' ? `fund:${x.code}` : `ipo:${x.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60)}`);
   const cacheKey = `thesis:${VERSION}:${keyOf(r)}:lag${lagDays}`;
-  await put(env, alias, cacheKey, 12 * HOUR);
+  await put(env, alias, cacheKey, THESIS_TTL);
 
   if (!o.refresh) {
-    const hit = await cached<InstrumentThesis>(env, cacheKey, 12 * HOUR, async () => null);
+    const hit = await cached<InstrumentThesis>(env, cacheKey, THESIS_TTL, async () => null);
     if (hit && hit.stage === 'final') return fromCache(hit);
   }
 
@@ -349,7 +353,7 @@ export async function buildThesis(env: Env, o: BuildOpts): Promise<Thesis> {
 
   const finish = async (inst: InstrumentThesis) => {
     const t = withFit(inst, user, id, false);
-    if (inst.stage === 'final') await put(env, cacheKey, inst, 12 * HOUR);
+    if (inst.stage === 'final') await put(env, cacheKey, inst, THESIS_TTL);
     await save(env, o.userId, t, inst.key);
     return t;
   };
@@ -404,6 +408,17 @@ export async function buildThesis(env: Env, o: BuildOpts): Promise<Thesis> {
   if (out) return out;
   o.waitUntil?.(pipeline.catch((e) => console.error('thesis background', e)));
   return { ...best, timings: { ...timings, deadline_hit_ms: Date.now() - t0 } };
+}
+
+// ---------------------------------------------------------------- pre-warming
+/** Fetches (and caches) every source for an instrument, with no model call: the next thesis on it starts warm. */
+export async function warmSources(env: Env, query: string, kind?: Kind, f: typeof fetch = fetch) {
+  const lagDays = Number(env.THESIS_PRICE_LAG_DAYS ?? 30);
+  const cache: Cache = (k, t, l) => cached(env, k, t, l);
+  const r = await resolve(env, query, kind, f, cache);
+  const { web } = await analyse(env, r, query, f, lagDays, cache);
+  await timed(web, 10_000, []);
+  return r.kind === 'stock' ? r.symbol : r.kind === 'fund' ? r.code : r.name;
 }
 
 // ---------------------------------------------------------------- reading saved theses

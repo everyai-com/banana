@@ -285,6 +285,23 @@ describe('portfolio thesis', () => {
   });
 });
 
+describe('pre-warm', () => {
+  it("warms the sources for every holding and popular names, without a model", async () => {
+    const calls: string[] = [];
+    const { h, token } = await setup({ calls });
+    await h.call('POST', '/v1/holdings', { token, body: { asset_type: 'mutual_fund', symbol: '122639', name: 'Parag Parikh Flexi Cap', quantity: 1, avg_cost_paise: 100 } });
+    const { prewarmResearch } = await import('../src/thesis/prewarm');
+    const r = await prewarmResearch(h.env as never, { limit: 3 });
+    expect(r.targets).toBe(3);
+    expect(r.warmed).toBeGreaterThanOrEqual(2); // the fund and RELIANCE (the mock knows no other popular names)
+    expect(calls.some((u) => u.includes('api.anthropic.com'))).toBe(false);
+    const n = calls.length;
+    const t = await h.call('POST', '/v1/thesis', { token, body: { query: 'RELIANCE' } });
+    expect(t.status).toBe(200);
+    expect(calls.slice(n).filter((u) => !u.includes('anthropic'))).toEqual([]); // fully warm
+  });
+});
+
 describe('merge rules', () => {
   it('names a high red flag in the summary even when the model leaves it out', () => {
     const base: any = {

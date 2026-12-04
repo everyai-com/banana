@@ -10,6 +10,7 @@ import { insights } from './insights/routes';
 import { thesis } from './thesis/routes';
 import { casImport } from './cas/routes';
 import { refreshHoldingPrices } from './insights/prices';
+import { prewarmResearch } from './thesis/prewarm';
 import { conversations } from './routes/conversations';
 import { account } from './routes/account';
 import { auditRoutes, consents, context, guard } from './routes/misc';
@@ -83,6 +84,9 @@ export default {
       const phase = nudgePhase(event.cron, event.scheduledTime);
       if (phase) console.log('nudges', JSON.stringify(await runNudges(env, new Date(event.scheduledTime), phase).catch((e) => ({ error: String(e) }))));
     })());
+    // Morning: warm the thesis engine's research cache (holdings and popular names), so theses start fast all day.
+    if (event.cron === '30 2 * * *')
+      ctx.waitUntil(prewarmResearch(env).then((r) => console.log('thesis prewarm', JSON.stringify(r)), (e) => console.error('thesis prewarm', e)));
   },
 };
 export { app };
