@@ -73,7 +73,7 @@ function figuresIn(reply: string) {
       const word = (m[2] ?? m[3])?.toLowerCase();
       const scale = word ? SCALE[word] ?? 1 : 1;
       const decimals = (m[1].split('.')[1] ?? '').length;
-      return { text: m[0].trim(), n: num(m[1]) * scale, tol: Math.max((scale * 10 ** -decimals) / 2, 0.005) + 1e-9 };
+      return { text: m[0].trim().replace(/[,.]+$/, ''), n: num(m[1].replace(/[,.]+$/, '')) * scale, tol: Math.max((scale * 10 ** -decimals) / 2, 0.005) + 1e-9 };
     })
     .filter((f) => f.n > 0);
 }
