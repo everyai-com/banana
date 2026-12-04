@@ -182,7 +182,8 @@ const chatBody = z.object({ message: z.string().min(1).max(4000), conversation_i
  * One chat turn on a (new or existing) conversation, stored with what the review did and what it cost.
  * A new conversation is only created once the model has answered, so a failed turn never leaves an empty chat.
  */
-async function chat(c: Context<AppEnv>, b: z.infer<typeof chatBody>, emit?: (e: ChatEvent) => void) {
+async function chat(c: Context<AppEnv>, b: z.infer<typeof chatBody>, emit?: (e: ChatEvent | ReplyEvent) => void) {
+  const t0 = Date.now();
   const { userId, actor } = c.get('auth');
   const api = apiFor(c.env, userId, actor === 'agent:whatsapp' ? 'agent:whatsapp' : 'agent:chat', execCtx(c));
   const [conv, context] = await Promise.all([
@@ -192,24 +193,36 @@ async function chat(c: Context<AppEnv>, b: z.infer<typeof chatBody>, emit?: (e: 
   if (conv && conv.channel !== 'chat' && conv.channel !== 'whatsapp') throw fail(400, 'Not a chat conversation');
   const history = (conv?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
     .map((m) => ({ role: m.role, content: m.content }));
+  const loadMs = Date.now() - t0;
   const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api, emit)
     .catch((e) => {
       if (e instanceof HTTPException) throw e;
       console.error('chat turn failed', e);
       throw new HTTPException(502, { message: "Banana couldn't answer just now. Please try again in a moment." });
     });
+  reply.metrics.load_ms = loadMs;
+  // The reviewed answer goes out before it's saved; `done` follows with the conversation id.
+  emit?.({ type: 'reply', reply: reply.text, citations: reply.citations, tools: reply.calls.map((t) => t.name) });
+  const ts = Date.now();
   const convId = b.conversation_id
     ?? ((await api('/v1/conversations', { method: 'POST', json: { channel: 'chat' } })) as { id: string }).id;
-  await api(`/v1/conversations/${convId}/messages`, {
-    method: 'POST',
-    json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text, metadata: replyMeta(reply) }],
-  });
-  await recordTurn(c.env, { userId, conversationId: convId, channel: conv?.channel === 'whatsapp' || actor === 'agent:whatsapp' ? 'whatsapp' : 'chat', reply });
+  reply.metrics.store_ms = 0;
+  await Promise.all([
+    api(`/v1/conversations/${convId}/messages`, {
+      method: 'POST',
+      json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text, metadata: replyMeta(reply) }],
+    }),
+    recordTurn(c.env, { userId, conversationId: convId, channel: conv?.channel === 'whatsapp' || actor === 'agent:whatsapp' ? 'whatsapp' : 'chat', reply }),
+  ]);
+  reply.metrics.store_ms = Date.now() - ts;
   return {
     conversation_id: convId, reply: reply.text, citations: reply.citations, tools: reply.calls.map((t) => t.name), metrics: reply.metrics,
     ...(reply.violations.length ? { reviewed: reply.violations } : {}),
   };
 }
+
+/** The reviewed answer of record, sent as soon as it's ready (before it's stored). */
+type ReplyEvent = { type: 'reply'; reply: string; citations: TurnResult['citations']; tools: string[] };
 
 /** One row per agent turn: latency, tokens and cost, and what the review did. */
 export async function recordTurn(env: Env, t: { userId: string; conversationId: string; channel: string; reply: TurnResult }) {

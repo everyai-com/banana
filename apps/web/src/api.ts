@@ -150,7 +150,9 @@ export interface ChatDone { conversation_id: string; reply: string; citations: C
 export type ChatStreamEvent =
   | { type: 'tool'; name: string; status: 'running' | 'done' | 'error' }
   | { type: 'text'; delta: string }
-  | { type: 'reset' };
+  | { type: 'reset' }
+  /** The reviewed answer of record, before it's stored (`done` follows with the conversation id). */
+  | { type: 'reply'; reply: string; citations: Citation[]; tools: string[] };
 
 /**
  * POST /v1/chat/stream: Server-Sent Events while Banana works (tool chips, reviewed text a sentence at a time),

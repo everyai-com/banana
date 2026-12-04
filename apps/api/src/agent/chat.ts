@@ -31,6 +31,9 @@ export interface TurnMetrics {
   cache_read_tokens: number;
   cache_write_tokens: number;
   cost_usd: number;
+  /** Loading the conversation and the user's context before the model runs, and saving the turn after. */
+  load_ms?: number;
+  store_ms?: number;
 }
 
 /** US$ per million tokens (Anthropic list prices). Cache reads cost 0.1x input, 5-minute cache writes 1.25x. */
