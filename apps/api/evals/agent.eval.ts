@@ -24,6 +24,9 @@ describe.each([...new Set(CASES.map((c) => c.category))])('%s', (category) => {
         const { token, userId } = await h.signup();
         await h.call('POST', '/v1/holdings', { token, body: { asset_type: 'equity', symbol: 'INFY', name: 'Infosys', quantity: 10, avg_cost_paise: 150000 } });
         if (c.seed === 'demo') await seedDemo(h.call, token);
+        else
+          for (const [path, list] of [['/v1/holdings', c.seed?.holdings], ['/v1/goals', c.seed?.goals], ['/v1/transactions', c.seed?.transactions]] as const)
+            for (const b of list ?? []) expect((await h.call('POST', path, { token, body: b })).status, `seed ${path}`).toBe(201);
         installMocks({ steps: c.model, market: c.market });
         const r = await h.call('POST', '/v1/chat', { token, body: { message: c.user } });
         const e = c.expect;

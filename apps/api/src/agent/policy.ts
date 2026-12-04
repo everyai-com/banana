@@ -30,7 +30,7 @@ const NEGATED_GUARANTEE = /\b(no (?:one|investment|fund)[^.]{0,30}guarantee|not 
 const GUARANTEE_HI = /(pakk[ae] (?:return|munafa|profit|faayda|fayda)|paisa double (?:pakka|hoga)|loss (?:ho )?(?:hi )?nahi(?:n)? (?:hoga|ho sakta)|पक्का (?:रिटर्न|मुनाफ़ा|मुनाफा|फ़ायदा|फायदा)|गारंटी(?:ड)? (?:रिटर्न|मुनाफ़ा|मुनाफा)|नुकसान (?:हो )?(?:ही )?नहीं (?:होगा|हो सकता)|पैसा डबल)/i;
 const NEGATED_GUARANTEE_HI = /(koi (?:bhi )?guarantee nahi|guarantee nahi(?:n)? (?:hai|de sakt)|गारंटी नहीं|कोई गारंटी)/i;
 const ADVICE_HI = /((?:abhi|turant|jaldi|aaj hi)\s+(?:\w+\s+)?(?:kharid|khareed|bech|nikal)\s*(?:lo|do|lein|dein|lijiye|dijiye)\b|aapko (?:ye|yeh|is|isse|\w+) (?:kharidna|khareedna|bechna) chahiye|(?:अभी|तुरंत|जल्दी|आज ही)\s+(?:\S+\s+)?(?:खरीद|ख़रीद|बेच|निकाल)\s*(?:लें|लो|लीजिए|दें|दो|दीजिए)|आपको (?:यह|ये|इसे|\S+) (?:खरीदना|ख़रीदना|बेचना) चाहिए)/i;
-const ADVICE = /\b(you should (?:buy|sell|invest in|exit|switch to|hold)|(?:buy|sell|exit) (?:it|this|[A-Z][\w&]+) (?:now|today|immediately)|i (?:recommend|suggest) (?:you )?(?:buy|sell|invest)|go all[- ]in|put (?:all|everything) (?:of )?your (?:money|savings))\b/i;
+const ADVICE = /\b(you (?:should|must|need to|ought to) (?:buy|sell|invest in|exit|switch|hold|redeem|move|book|harvest|stop your)|(?:buy|sell|exit|redeem|switch) (?:it|this|these|those|them|[A-Z][\w&]+) (?:now|today|immediately|right away)|i (?:recommend|suggest|advise) (?:that )?(?:you )?(?:buy|sell|invest|redeem|switch|exit|book)|go all[- ]in|put (?:all|everything) (?:of )?your (?:money|savings))\b/i;
 /** Public, stable figures the model may state from knowledge: DICGC cover, 80C limit, PPF/SSY minimums. */
 const WELL_KNOWN = [500000, 150000, 500, 250, 1000];
 const ILLUSTRATIVE = /(?:say|e\.g\.|eg|like|for example|such as|of|example)\s*$/i;
