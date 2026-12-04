@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, BellRing, Brain, Check, EyeOff, FileLock2, Languages, LineChart, Lock, MessageCircle, Phone, PhoneOff, ScrollText, ShieldCheck, Target, Trash2, Wallet } from 'lucide-react';
 import { Api } from '../api';
-import { Logo } from '../App';
+import { Logo } from '../brand';
 import { ThemeSwitch } from '../ThemeSwitch';
 import { Eyebrow, LinkButton, cx } from '../ui';
 

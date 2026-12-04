@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { EyeOff, Lock, Wallet } from 'lucide-react';
 import { Api } from '../api';
-import { Logo } from '../App';
+import { Logo } from '../brand';
 import { Button, ErrorNote, Field, Toggle, cx } from '../ui';
 
 const OPTIONAL = [

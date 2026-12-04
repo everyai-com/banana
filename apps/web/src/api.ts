@@ -1,5 +1,5 @@
 // Typed-ish API client. Dashboard work (Doop) should extend this rather than calling fetch directly.
-import { createAuthClient } from 'better-auth/react';
+// better-auth is imported on demand (sign-in, sign-up, sign-out only) so it stays out of the first-load bundle.
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 const TOKEN_KEY = 'banana.token';
@@ -10,15 +10,18 @@ export const session = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
-/** Better Auth client. Sessions ride as a bearer token (bearer plugin on the API), kept in localStorage. */
-export const authClient = createAuthClient({
-  baseURL: new URL(BASE, location.origin).href.replace(/\/$/, ''),
-  basePath: '/v1/auth',
+/** Better Auth client, loaded on first use. Sessions ride as a bearer token (bearer plugin on the API), kept in localStorage. */
+const makeAuthClient = async () => (await import('better-auth/react')).createAuthClient({
+  // The full auth URL: better-auth ignores basePath when baseURL already has a path (as '/api' does in dev).
+  baseURL: new URL(`${BASE.replace(/\/$/, '')}/v1/auth`, location.origin).href,
   fetchOptions: {
     auth: { type: 'Bearer', token: () => session.get() ?? '' },
     onSuccess: (ctx) => { const t = ctx.response.headers.get('set-auth-token'); if (t) session.set(t); },
   },
 });
+let authClientP: ReturnType<typeof makeAuthClient> | undefined;
+export const getAuthClient = () => (authClientP ??= makeAuthClient());
+type AuthClient = Awaited<ReturnType<typeof makeAuthClient>>;
 
 /** Unwraps a Better Auth client result, throwing its message as an ApiError. */
 async function ba<T>(p: Promise<{ data: T | null; error: { status: number; message?: string; statusText?: string } | null }>): Promise<T> {
@@ -83,11 +86,11 @@ const items = <T,>(p: string) => api<Items<T>>(p).then((r) => r.items);
 
 export const Api = {
   me: () => api<{ user: Me }>('/v1/auth/me').then((r) => r.user),
-  login: (email: string, password: string) => ba(authClient.signIn.email({ email, password })),
+  login: async (email: string, password: string) => ba((await getAuthClient()).signIn.email({ email, password })),
   /** The caller must have collected terms + privacy consent (the API refuses sign-up without it). */
-  signup: (b: { name: string; email: string; password: string }) =>
-    ba(authClient.signUp.email({ ...b, consents: { terms: true, privacy: true } } as Parameters<typeof authClient.signUp.email>[0])),
-  logout: () => authClient.signOut(),
+  signup: async (b: { name: string; email: string; password: string }) =>
+    ba((await getAuthClient()).signUp.email({ ...b, consents: { terms: true, privacy: true } } as Parameters<AuthClient['signUp']['email']>[0])),
+  logout: async () => (await getAuthClient()).signOut(),
   summary: () => api<Summary>('/v1/portfolio/summary'),
   holdings: () => items<Holding>('/v1/holdings'),
   goals: () => items<GoalFull>('/v1/goals'),
