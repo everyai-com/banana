@@ -124,7 +124,7 @@ export const agent = new Hono<AppEnv>()
     const convId = b.conversation_id
       ?? ((await api('/v1/conversations', { method: 'POST', json: { channel: 'chat' } })) as { id: string }).id;
     const conv = (await api(`/v1/conversations/${convId}`)) as { channel: string; messages: { role: string; content: string }[] };
-    if (conv.channel !== 'chat') throw fail(400, 'Not a chat conversation');
+    if (conv.channel !== 'chat' && conv.channel !== 'whatsapp') throw fail(400, 'Not a chat conversation');
     const history = conv.messages.filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
       .map((m) => ({ role: m.role, content: m.content }));
     const context = await api('/v1/context');

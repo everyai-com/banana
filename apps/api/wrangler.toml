@@ -15,3 +15,11 @@ ALLOWED_ORIGINS = "http://localhost:5173"
 # Secrets (wrangler secret put / .dev.vars):
 #   VAULT_KEY      base64 32-byte AES-256 key  (openssl rand -base64 32)
 #   SERVICE_TOKEN  shared secret for internal callers (voice agent, WhatsApp worker)
+
+# Alert engine: every 15 min during Indian market hours + a morning run for salary/SIP nudges.
+# (Each alert sends at most once per IST day.)
+[triggers]
+crons = ["*/15 3-10 * * 1-5", "30 2 * * *"]
+
+# More secrets: WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID,
+# FEATURE_ORDER_EXECUTION stays unset ("false").
