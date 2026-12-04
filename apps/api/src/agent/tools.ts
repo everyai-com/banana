@@ -65,6 +65,30 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'get_portfolio_totals',
+    description: 'Combined invested amount, current value, P&L and share of the portfolio for a group of holdings: some asset types '
+      + '(e.g. equity and mutual funds together) and/or some holdings by symbol or name. Use it instead of adding amounts yourself.',
+    params: {
+      asset_types: { type: 'string', description: 'Comma-separated: equity, mutual_fund, etf, bond, fd, gold, ppf, epf, nps, crypto, cash, other' },
+      holdings: { type: 'string', description: 'Comma-separated symbols or name words, e.g. "RELIANCE, HDFCBANK" or "parag parikh, uti nifty"' },
+    },
+    run: async (a, api) => {
+      const list = (v: unknown) => String(v ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+      const types = list(a.asset_types), names = list(a.holdings);
+      const all = (((await api('/v1/holdings')) as any).items ?? []) as any[];
+      const hit = (x: any) => types.includes(String(x.asset_type)) || names.some((n) => String(x.symbol ?? '').toLowerCase() === n || String(x.name).toLowerCase().includes(n));
+      const sum = (rows: any[], f: (x: any) => number) => rows.reduce((t, x) => t + Math.round(x.quantity * f(x)), 0);
+      const value = (x: any) => x.last_price_paise ?? x.avg_cost_paise;
+      const picked = all.filter(hit);
+      if (!picked.length) return { error: 'No holdings match', asset_types: types, holdings: names };
+      const inv = sum(picked, (x) => x.avg_cost_paise), val = sum(picked, value), total = sum(all, value);
+      return {
+        holdings: picked.map((x) => x.name), invested_rupees: rupees(inv), value_rupees: rupees(val), pnl_rupees: rupees(val - inv),
+        pnl_pct: inv ? Math.round(((val - inv) / inv) * 10000) / 100 : 0, share_of_portfolio_pct: total ? Math.round((val / total) * 10000) / 100 : 0,
+      };
+    },
+  },
+  {
     name: 'get_goals',
     description: "The user's financial goals: target, saved so far, remaining amount and progress %, in rupees.",
     params: {},
