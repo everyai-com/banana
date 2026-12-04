@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { UltravoxSession } from 'ultravox-client';
+import type { UltravoxSession } from 'ultravox-client';
 import { api } from './api';
 
 type Line = { speaker: string; text: string };
@@ -17,6 +17,7 @@ export function CallButton() {
     try {
       const r = await api<{ conversation_id: string; join_url: string }>('/v1/voice/calls', { method: 'POST' });
       convId.current = r.conversation_id;
+      const { UltravoxSession } = await import('ultravox-client'); // loaded only when a call starts
       const s = new UltravoxSession();
       s.addEventListener('status', () => setStatus(s.status));
       s.addEventListener('transcripts', () =>

@@ -1,18 +1,23 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Bell, Blocks, LayoutDashboard, Lock, MessageCircle, Phone, Shield, Target } from 'lucide-react';
 import { Api, session, type Me } from './api';
-import { cx } from './ui';
+import { cx, SkLine, Skeleton } from './ui';
 import { CallButton } from './CallButton';
 import { ThemeSwitch } from './ThemeSwitch';
-import { Auth } from './pages/Auth';
-import { Landing } from './pages/Landing';
-import { Overview } from './pages/Overview';
-import { Goals } from './pages/Goals';
-import { Calls } from './pages/Calls';
-import { Alerts } from './pages/Alerts';
-import { Apps } from './pages/Apps';
-import { Settings } from './pages/Settings';
-import { Admin } from './pages/Admin';
+import { Logo } from './brand';
+
+// Each screen is its own chunk: a signed-out visitor downloads only the landing page.
+const Auth = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Auth })));
+const Landing = lazy(() => import('./pages/Landing').then((m) => ({ default: m.Landing })));
+const Overview = lazy(() => import('./pages/Overview').then((m) => ({ default: m.Overview })));
+const Goals = lazy(() => import('./pages/Goals').then((m) => ({ default: m.Goals })));
+const Calls = lazy(() => import('./pages/Calls').then((m) => ({ default: m.Calls })));
+const Alerts = lazy(() => import('./pages/Alerts').then((m) => ({ default: m.Alerts })));
+const Apps = lazy(() => import('./pages/Apps').then((m) => ({ default: m.Apps })));
+const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
+const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin })));
+
+export { Logo }; // kept for older imports; new code imports from ./brand
 
 /** Tiny hash router: #/goals, #/calls/cnv_123, #/admin/waitlist … */
 export function useRoute() {
@@ -35,21 +40,17 @@ const NAV = [
   { id: 'settings', label: 'Vault & settings', short: 'Vault', Icon: Lock },
 ];
 
-/** The app icon: a 🍌 on the dark hero tile, same as the PWA icon. */
-export const Logo = ({ size = 36, className = '' }: { size?: number; className?: string }) => (
-  <span className={cx('grid place-items-center rounded-[28%] bg-[radial-gradient(120%_120%_at_30%_20%,#2B2617_0%,#15130E_60%)] shadow-[inset_0_0_0_1px_rgba(255,255,255,.06),0_1px_2px_rgba(0,0,0,.2)] shrink-0', className)}
-    style={{ width: size, height: size }} aria-hidden><img src="/banana.svg" alt="" className="w-[62%] h-[62%] -rotate-[8deg]" /></span>
-);
-
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(session.get() ? undefined : null);
-  const [page] = useRoute();
+  const [route] = useRoute();
   useEffect(() => { if (me === undefined) Api.me().then(setMe).catch(() => { session.clear(); setMe(null); }); }, [me]);
-  if (me === undefined) return <div className="min-h-dvh grid place-items-center"><span className="animate-pulse"><Logo size={56} /></span></div>;
-  if (!me) {
-    if (page === 'login' || page === 'signup') return <Auth key={page} onDone={() => { go('overview'); setMe(undefined); }} />;
-    return <Landing />;
-  }
+  const splash = <div className="min-h-dvh grid place-items-center"><span className="animate-pulse"><Logo size={56} /></span></div>;
+  if (me === undefined) return splash;
+  if (!me) return (
+    <Suspense fallback={splash}>
+      {route === 'login' || route === 'signup' ? <Auth key={route} onDone={() => { go('overview'); setMe(undefined); }} /> : <Landing />}
+    </Suspense>
+  );
   return <Shell me={me} onLogout={async () => { await Api.logout().catch(() => {}); session.clear(); location.hash = ''; setMe(null); }} />;
 }
 
@@ -97,7 +98,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
       </header>
 
       <main className="min-w-0 px-4 sm:px-8 lg:px-10 py-6 sm:py-10 pb-32 lg:pb-12 max-w-[1240px] w-full">
-        <div key={page}>{body[page] ?? body.overview}</div>
+        <Suspense fallback={<PageSkeleton />}><div key={page}>{body[page] ?? body.overview}</div></Suspense>
       </main>
 
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-card/85 backdrop-blur-xl backdrop-saturate-150 border-t border-line/70 pb-[env(safe-area-inset-bottom)]">
@@ -117,3 +118,11 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
     </div>
   );
 }
+
+const PageSkeleton = () => (
+  <div className="space-y-5" aria-busy>
+    <div className="space-y-2"><SkLine w="120px" /><SkLine w="260px" className="h-8" /></div>
+    <div className="grid gap-5 lg:grid-cols-[1.45fr_1fr]"><Skeleton className="h-[280px]" /><Skeleton className="h-[280px]" /></div>
+    <Skeleton className="h-64" />
+  </div>
+);
