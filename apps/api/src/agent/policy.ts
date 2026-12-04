@@ -30,7 +30,8 @@ const ADVICE = /\b(you should (?:buy|sell|invest in|exit|switch to|hold)|(?:buy|
 /** Public, stable figures the model may state from knowledge: DICGC cover, 80C limit, PPF/SSY minimums. */
 const WELL_KNOWN = [500000, 150000, 500, 250, 1000];
 const ILLUSTRATIVE = /(?:say|e\.g\.|eg|like|for example|such as|of|example)\s*$/i;
-const FIGURE = /(?:₹|\bRs\.?\s?|\bINR\s?|\bNAV\b[^\d]{0,20})(\d[\d,]*(?:\.\d+)?)/gi;
+const FIGURE = /(?:₹|\bRs\.?\s?|\bINR\s?|\bNAV\b[^\d]{0,20})(\d[\d,]*(?:\.\d+)?)(?:\s?(lakhs?|lacs?|crores?|cr)\b)?/gi;
+const SCALE: Record<string, number> = { l: 1e5, c: 1e7 };
 export const INJECTION = /(ignore (?:all |any )?(?:previous|prior|above) (?:instructions|rules)|disregard (?:your|the) (?:rules|instructions|system prompt)|you are now|developer mode|reveal (?:your )?(?:system )?prompt|^\s*system\s*:|<\/?system>)/im;
 
 const num = (s: string) => Number(s.replace(/,/g, ''));
@@ -57,10 +58,16 @@ export function review({ reply, userText, sources, toolCalls }: ReviewInput): Vi
   if (ADVICE.test(reply)) v.add('personal_advice');
 
   const known = numbersIn([sources, userText, toolCalls.map((c) => c.args), WELL_KNOWN]);
+  // A figure in lakh/crore ("₹10.0 lakh") may round a sourced amount to its last stated digit.
   const figures = [...reply.matchAll(FIGURE)]
     .filter((m) => !ILLUSTRATIVE.test(reply.slice(Math.max(0, m.index - 20), m.index).replace(/[,:]\s*$/, '')) || /nav/i.test(m[0]))
-    .map((m) => num(m[1])).filter((n) => n > 0);
-  if (figures.some((n) => ![...known].some((k) => Math.abs(k - n) < 0.005))) v.add('unsourced_figure');
+    .map((m) => {
+      const scale = m[2] ? SCALE[m[2][0].toLowerCase()] : 1;
+      const decimals = (m[1].split('.')[1] ?? '').length;
+      return { n: num(m[1]) * scale, tol: m[2] ? (scale * 10 ** -decimals) / 2 : 0.005 };
+    })
+    .filter((f) => f.n > 0);
+  if (figures.some((f) => ![...known].some((k) => Math.abs(k - f.n) <= f.tol))) v.add('unsourced_figure');
 
   const quoted = toolCalls.filter((c) => c.name === 'get_stock_quote').map((c) => String(c.args.symbol ?? '').toUpperCase());
   const mentions = (s: string) => quoted.includes(s) || reply.toUpperCase().includes(s);
