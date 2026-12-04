@@ -64,6 +64,7 @@ function ultravoxTools(baseUrl: string, token: string) {
       })),
       staticParameters: [{ name: 'X-Tool-Token', location: 'PARAMETER_LOCATION_HEADER', value: token }],
       http: { baseUrlPattern: `${baseUrl}/v1/agent-tools/${t.name}`, httpMethod: 'POST' },
+      ...(t.timeout ? { timeout: t.timeout } : {}),
     },
   }));
 }

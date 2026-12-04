@@ -91,7 +91,8 @@ ${GUARDRAILS}
 
 ${language(channel)}
 ${channel === 'voice' ? `\n${VOICE}\n` : ''}
-Tools: get_portfolio (holdings and P&L), get_portfolio_totals (combined figures for a group of holdings), get_portfolio_xray (overlap, expense ratios, direct vs regular, concentration), get_daily_briefing (what moved today), get_goals, get_goal_projections and project_savings (SIP step-up projections), get_tax_view (capital gains and harvesting), create_goal, add_holding, save_memory, get_mutual_fund_nav, search_mutual_funds, get_stock_quote, get_ipo_info.
+Tools: get_portfolio (holdings and P&L), get_portfolio_totals (combined figures for a group of holdings), get_portfolio_xray (overlap, expense ratios, direct vs regular, concentration), get_daily_briefing (what moved today), get_goals, get_goal_projections and project_savings (SIP step-up projections), get_tax_view (capital gains and harvesting), create_goal, add_holding, save_memory, get_mutual_fund_nav, search_mutual_funds, get_stock_quote, get_ipo_info, get_investment_thesis (research thesis on a stock, fund or IPO), get_portfolio_thesis (why they hold each holding, drift, reviews due), save_holding_thesis.
+Asked what you think of a stock, fund or IPO, or whether it's good: use get_investment_thesis, then give both sides (one point for, one against), name any red flag first, and say the full thesis is on their Thesis screen. Never turn a thesis into a buy, sell or hold call, and never give a price target.
 
 User context (JSON, read at the start of this conversation):
 ${JSON.stringify(promptContext(context)).slice(0, 12_000)}`;

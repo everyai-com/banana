@@ -3,6 +3,7 @@
  * and the market-data APIs (mfapi.in, Yahoo chart, NSE IPO feed), so evals run in CI with no keys or network.
  */
 import { vi } from 'vitest';
+import { researchFetch } from '../test/helpers/research';
 
 export interface ToolCallSpec { name: string; args: Record<string, unknown> }
 export interface ModelReq { messages: any[]; tools: any[] }
@@ -63,6 +64,7 @@ export function installMocks({ steps, market = {} }: MockOpts) {
   const seen: ModelReq[] = [];
   let n = 0;
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+  const research = researchFetch();
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.startsWith('https://mock-llm.test/')) {
@@ -94,6 +96,8 @@ export function installMocks({ steps, market = {} }: MockOpts) {
       return json({ chart: { result: [{ meta: { exchangeName: 'NSI', currency: 'INR', regularMarketPrice: p, regularMarketTime: 1796000000, ...(MARKET.prevCloses[sym] ? { previousClose: MARKET.prevCloses[sym] } : {}) } }] } });
     }
     if (u.host === 'www.nseindia.com') return json([]);
+    // Thesis research: Screener pages, Claude for the thesis writer (off in evals), web research.
+    if (['www.screener.in', 'api.anthropic.com', 'api.exa.ai', 'api.search.tinyfish.ai'].includes(u.host)) return research(input, init);
     throw new Error(`unexpected network call in eval: ${url}`);
   });
   vi.stubGlobal('fetch', fetchMock);

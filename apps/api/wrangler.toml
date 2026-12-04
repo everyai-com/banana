@@ -32,3 +32,6 @@ crons = ["*/15 3-10 * * 1-5", "30 2 * * *"]
 
 # More secrets: WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID,
 # FEATURE_ORDER_EXECUTION stays unset ("false").
+# Thesis engine (src/thesis): EXA_API_KEY (web research for catalysts and risks), optional TINYFISH_API_KEY.
+# Optional vars: THESIS_MODEL (draft, default claude-haiku-5-5), THESIS_CRITIC_MODEL (default claude-sonnet-5-5),
+# THESIS_LLM=off (data-only theses), THESIS_PRICE_LAG_DAYS (default 30: SEBI price-data norms for education).

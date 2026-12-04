@@ -34,8 +34,17 @@ export interface Env {
   NUDGES_WHATSAPP?: string;
   /** Approved WhatsApp template for business-initiated nudges (one {{1}} body parameter). Without it, plain text is sent. */
   WHATSAPP_NUDGE_TEMPLATE?: string;
-  /** Exa search, for the news behind a big move in a nudge. */
+  /** Exa search: the news behind a big move in a nudge, and web research for theses. */
   EXA_API_KEY?: string;
+  /** Thesis engine: optional TinyFish web search when Exa has nothing. */
+  TINYFISH_API_KEY?: string;
+  /** Models for the thesis draft and its critique (default claude-haiku-5-5 and claude-sonnet-5-5); THESIS_LLM=off skips both. */
+  THESIS_MODEL?: string;
+  THESIS_CRITIC_MODEL?: string;
+  THESIS_LLM?: string;
+  THESIS_API_URL?: string;
+  /** Valuations and returns use prices at least this many days old (SEBI price-data norms for education). Default 30. */
+  THESIS_PRICE_LAG_DAYS?: string;
 }
 
 export type Actor = 'user' | 'agent:voice' | 'agent:chat' | 'agent:whatsapp' | 'system' | 'service';

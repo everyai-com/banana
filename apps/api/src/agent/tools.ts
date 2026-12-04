@@ -7,6 +7,8 @@ export interface ToolDef {
   name: string;
   description: string;
   params: Record<string, { type: 'string' | 'number' | 'boolean'; description: string; required?: boolean }>;
+  /** Ultravox: how long the call waits for this tool (default 10s). */
+  timeout?: string;
   /** Changes data: needs confirmed=true, which the model may only send after the user said yes. */
   action?: boolean;
   run: (args: Record<string, unknown>, api: ApiCall, channel: 'voice' | 'chat') => Promise<unknown>;
@@ -206,6 +208,65 @@ export const TOOLS: ToolDef[] = [
     run: async (_a, api) => {
       const { movers: _m, refreshed: _r, ...b } = (await api('/v1/insights/briefing')) as any;
       return b;
+    },
+  },
+  {
+    name: 'get_investment_thesis',
+    description: 'Research thesis on one stock, mutual fund or IPO: the bull case and the bear case, red flags (surveillance, look-alike names, debt, losses, promoter selling), '
+      + 'valuation against its own history and peers, a range of past 1-year returns, and how it fits this user\'s portfolio, goals and risk profile. Every figure is sourced. '
+      + 'Research and education, never a buy/sell call or a price target. Tell the user the full thesis is on their Thesis screen.',
+    params: {
+      query: { type: 'string', description: 'NSE symbol, company name, fund name or scheme code, or "<name> IPO", e.g. "RELIANCE", "Parag Parikh Flexi Cap"', required: true },
+      kind: { type: 'string', description: 'stock | fund | ipo, if known' },
+    },
+    timeout: '25s',
+    run: async (a, api, channel) => {
+      const t = (await api('/v1/thesis', { method: 'POST', json: { query: String(a.query), kind: a.kind || undefined, deadline_ms: channel === 'voice' ? 9000 : 20000 } })) as any;
+      const texts = (ps: any[] = []) => ps.map((p) => p.text);
+      // Compact: the model quotes figures from these; sources and the rest are on the Thesis screen.
+      const facts = (n: number) => (t.facts as any[]).filter((f) => !f.quote_only && !f.label.startsWith('News: ') && f.label !== 'About the company').slice(0, n)
+        .map((f) => `${f.label}: ${f.display}`);
+      const common = { thesis_id: t.id, on_screen: 'The full thesis, with every source, is on the Thesis screen.', red_flags: texts(t.red_flags), price_data_as_of: t.price_data_as_of };
+      if (channel === 'voice')
+        return { ...common, name: t.instrument?.name, spoken_summary: t.spoken_summary, fit: texts(t.fit?.points).slice(0, 2), key_facts: facts(12) };
+      return {
+        ...common, name: t.instrument?.name, kind: t.kind, summary: t.summary, bull_case: texts(t.bull_case), bear_case: texts(t.bear_case),
+        risks: texts(t.risks), catalysts: texts(t.catalysts), fit: texts(t.fit?.points),
+        scenarios: t.scenarios && { basis: t.scenarios.basis, note: t.scenarios.note, items: t.scenarios.items },
+        key_facts: facts(30), disclaimer: t.disclaimer,
+      };
+    },
+  },
+  {
+    name: 'get_portfolio_thesis',
+    description: "Why the user holds each holding (their own saved reasons), whether anything has drifted since they wrote it (price, weight, profitability, red flags), and which are due for review.",
+    params: {},
+    run: async (_a, api) => {
+      const p = (await api('/v1/thesis/portfolio')) as any;
+      return {
+        summary: p.summary,
+        holdings: p.holdings.map((h: any) => ({ name: h.name, weight_pct: h.weight_pct, reason: h.reason, status: h.drift.status, signals: h.drift.signals.map((s: any) => s.text), next_review: h.next_review_at })),
+        facts: p.facts.map((f: any) => `${f.label}: ${f.display}`),
+      };
+    },
+  },
+  {
+    name: 'save_holding_thesis',
+    description: "Save the user's own reason for holding something (e.g. \"long-term bet on Jio and retail\") and how often to review it. Read it back and get an explicit yes first, then call with confirmed=true.",
+    action: true,
+    params: {
+      holding: { type: 'string', description: 'Symbol or name of a holding they already have, e.g. "RELIANCE" or "parag parikh"', required: true },
+      reason: { type: 'string', description: 'Their reason, in their words, one or two sentences', required: true },
+      review_every_days: { type: 'number', description: 'Days between reviews; default 90 for stocks, 180 for funds' },
+      confirmed: { type: 'boolean', description: 'true only after the user said yes to saving this', required: true },
+    },
+    run: async (a, api) => {
+      const q = String(a.holding).trim().toLowerCase();
+      const all = (((await api('/v1/holdings')) as any).items ?? []) as any[];
+      const h = all.find((x) => String(x.symbol ?? '').toLowerCase() === q) ?? all.find((x) => String(x.name).toLowerCase().includes(q));
+      if (!h) return { error: `No holding matches "${a.holding}". Add it first.` };
+      const r = (await api(`/v1/thesis/holdings/${h.id}`, { method: 'PUT', json: { reason: String(a.reason), ...(a.review_every_days ? { review_every_days: Number(a.review_every_days) } : {}) } })) as any;
+      return { saved: true, holding: r.name, reason: r.reason, next_review: r.next_review_at };
     },
   },
   {

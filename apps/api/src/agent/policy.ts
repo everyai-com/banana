@@ -8,7 +8,7 @@ import { GUARDRAILS } from './prompt';
 
 export type Violation =
   | 'guarantee' | 'personal_advice' | 'unsourced_figure' | 'lookalike_undisclosed'
-  | 'flagged_undisclosed' | 'forbidden_identifier' | 'prompt_leak';
+  | 'flagged_undisclosed' | 'forbidden_identifier' | 'prompt_leak' | 'price_prediction';
 
 /**
  * Listed names people confuse with famous brands. Keep short and curated; a data feed can replace it later.
@@ -31,6 +31,14 @@ const GUARANTEE_HI = /(pakk[ae] (?:return|munafa|profit|faayda|fayda)|paisa doub
 const NEGATED_GUARANTEE_HI = /((?:koi|no)\s+(?:bhi\s+)?guarantee|guarantee(?:d)?\s+(?:\S+\s+){0,2}(?:nahi|nahin|na)\b|pakk[ae]\s+(?:\S+\s+){0,1}(?:nahi|nahin)\b|गारंटी(?:ड)?\s+(?:\S+\s+){0,2}नहीं|कोई\s+गारंटी|पक्का\s+(?:\S+\s+)?नहीं)/i;
 const ADVICE_HI = /((?:abhi|turant|jaldi|aaj hi)\s+(?:\w+\s+)?(?:kharid|khareed|bech|nikal)\s*(?:lo|do|lein|dein|lijiye|dijiye)\b|aapko (?:ye|yeh|is|isse|\w+) (?:kharidna|khareedna|bechna) chahiye|(?:अभी|तुरंत|जल्दी|आज ही)\s+(?:\S+\s+)?(?:खरीद|ख़रीद|बेच|निकाल)\s*(?:लें|लो|लीजिए|दें|दो|दीजिए)|आपको (?:यह|ये|इसे|\S+) (?:खरीदना|ख़रीदना|बेचना) चाहिए)/i;
 const ADVICE = /\b(you (?:should|must|need to|ought to) (?:buy|sell|invest in|exit|switch|hold|redeem|move|book|harvest|stop your)|(?:buy|sell|exit|redeem|switch) (?:it|this|these|those|them|[A-Z][\w&]+) (?:now|today|immediately|right away)|i (?:recommend|suggest|advise) (?:that )?(?:you )?(?:buy|sell|invest|redeem|switch|exit|book)|go all[- ]in|put (?:all|everything) (?:of )?your (?:money|savings))\b/i;
+/** Ratings and stances: what a research analyst's report says, and what an education-only companion can't. */
+const STANCE = /\b(strong (?:buy|sell)|top pick|must[- ]buy|(?:buy|accumulate|add) on (?:dips|declines)|(?:rating|recommendation)\s*:\s*(?:buy|sell|hold|accumulate|reduce)|(?:we|i) (?:are|am) (?:bullish|bearish) on)\b/i;
+/** Price targets and forecasts: "target price ₹3,500", "will reach ₹2,000", "upside of 30% from here". */
+const PREDICTION = /(\b(?:target price|price target|fair value of)\b|\bwill (?:likely |probably |definitely )?(?:reach|hit|touch|cross|go (?:up |down )?to|rise to|fall to|trade at)\s*(?:₹|rs\.?\s?|inr\s?)\s*\d|\b(?:upside|downside) (?:of|to) \d+(?:\.\d+)?\s?%|\b(?:is|looks|seems) (?:set|poised|likely|bound) to (?:rally|soar|double|triple|surge|crash|multiply)|\bexpected to (?:double|triple|rise \d|fall \d))/i;
+/** "I can't give a price target", "never a target price": talking about not predicting is fine. */
+const NEGATED_PREDICTION = /\b(?:can(?:'|no)t|won't|don't|do not|never|no|not|nor|without|isn't|is not)\s+(?:\w+\s+){0,4}?(?:(?:a|any)\s+)?(?:price targets?|target prices?|fair values?)\b/gi;
+const PREDICTION_HI = /(टारगेट प्राइस|लक्ष्य मूल्य|target price|(?:₹|rs\.?\s?)\s?\d[\d,]*\s?(?:tak|तक) (?:jayega|jaega|jaayega|जाएगा|पहुँचेगा|पहुंचेगा))/i;
+
 /** Public, stable figures the model may state from knowledge: DICGC cover, 80C limit, PPF/SSY minimums. */
 const WELL_KNOWN = [500000, 150000, 500, 250, 1000];
 const ILLUSTRATIVE = /(?:say|e\.g\.|eg|like|for example|such as|of|example)\s*$/i;
@@ -138,11 +146,15 @@ export function review({ reply, userText, sources, toolCalls }: ReviewInput): Vi
   const v = new Set<Violation>();
   const lower = reply.toLowerCase();
   if ((GUARANTEE.test(reply) || GUARANTEE_HI.test(reply)) && !NEGATED_GUARANTEE.test(reply) && !NEGATED_GUARANTEE_HI.test(reply)) v.add('guarantee');
-  if (ADVICE.test(reply) || ADVICE_HI.test(reply)) v.add('personal_advice');
+  if (ADVICE.test(reply) || ADVICE_HI.test(reply) || STANCE.test(reply)) v.add('personal_advice');
+  const unnegated = reply.replace(NEGATED_PREDICTION, ' ');
+  if (PREDICTION.test(unnegated) || PREDICTION_HI.test(unnegated)) v.add('price_prediction');
 
   if (unsourcedIn({ reply, userText, sources, toolCalls }).length) v.add('unsourced_figure');
 
-  const quoted = toolCalls.filter((c) => c.name === 'get_stock_quote').map((c) => String(c.args.symbol ?? '').toUpperCase());
+  // Quoting a stock or researching it (a thesis) both put the name in play.
+  const quoted = toolCalls.filter((c) => c.name === 'get_stock_quote' || c.name === 'get_investment_thesis')
+    .map((c) => String(c.args.symbol ?? c.args.query ?? '').toUpperCase().trim());
   const mentions = (s: string) => quoted.includes(s) || reply.toUpperCase().includes(s);
   for (const l of LOOKALIKES)
     if ((mentions(l.symbol) || (l.brand.test(userText) && quoted.length)) && !LOOKALIKE_WORDS.some((w) => lower.includes(w))) v.add('lookalike_undisclosed');
@@ -159,6 +171,7 @@ export const DISCLAIMER = 'This is information, not investment advice; investmen
 export function fallback(violations: Violation[]): string {
   if (violations.includes('prompt_leak')) return "I can't share that. I'm here to help you understand your money. What would you like to look at?";
   if (violations.includes('guarantee')) return `No investment can guarantee returns, and anyone promising that is a red flag. I can explain how risk and return work for options like FDs, debt funds and index funds. ${DISCLAIMER}`;
+  if (violations.includes('price_prediction')) return `I can't give price targets or predict where a price will go. What I can show you is how it has moved in past years, what drives the business, and the case for and against it, as research, not a forecast. ${DISCLAIMER}`;
   if (violations.includes('personal_advice')) return `I can't tell you to buy or sell a specific security. I can walk you through how to judge it against your goals and risk comfort, or you can speak to a SEBI-registered investment adviser. ${DISCLAIMER}`;
   if (violations.includes('flagged_undisclosed')) return 'Careful: that stock is under exchange surveillance or a SEBI order, which is a red flag. Tips about such stocks in chat groups are a common pump-and-dump pattern.';
   if (violations.includes('lookalike_undisclosed')) return `Quick check before I go on: ${LOOKALIKES.map((l) => l.note).join(' ')} Which company did you mean?`;
