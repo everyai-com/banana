@@ -38,9 +38,10 @@ test('calls and chats list every conversation with a title, and filters by chann
   await page.getByRole('button', { name: 'Calls', exact: true }).click();
   await settled(page);
   await expect(page.locator('a[href^="#/calls/cnv_"]').first()).toContainText('Call');
-  await page.locator('a[href^="#/calls/cnv_"]').first().click();
+  // A seeded call (fresh e2e calls are too short to get a summary).
+  await page.locator('a[href^="#/calls/cnv_"]').filter({ hasText: 'emergency fund' }).first().click();
   await settled(page);
-  await expect(page.getByText('Summary')).toBeVisible();
+  await expect(page.getByText('Summary', { exact: true })).toBeVisible();
 });
 
 test('alerts: dismiss and restore round-trips', async ({ page }) => {

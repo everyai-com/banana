@@ -1,7 +1,6 @@
-import { PRIYA, expect, settled, signIn, test } from './fixtures';
+import { expect, settled, test, withFreshUser } from './fixtures';
 
-test('chat: a new chat shows the question at once, gets a reply, and appears in the list @llm', async ({ page }) => {
-  await signIn(page, PRIYA);
+test('chat: a new chat shows the question at once, gets a reply, and appears in the list @llm', async ({ page }) => withFreshUser(page, async () => {
   await page.goto('/#/calls/new');
   await settled(page);
   const q = `What is an index fund? (e2e ${Date.now()})`;
@@ -22,4 +21,4 @@ test('chat: a new chat shows the question at once, gets a reply, and appears in 
   await expect(page.getByText(q2)).toBeVisible();
   await expect(page.getByLabel('Banana is typing')).toHaveCount(0, { timeout: 60_000 });
   await expect(page.locator('li', { hasText: '🍌 Banana' })).toHaveCount(2);
-});
+}));
