@@ -33,6 +33,17 @@ export function rupeeView(v: unknown): unknown {
     k.endsWith('_paise') ? [k.replace(/_paise$/, '_rupees'), rupees(x)] : [k, rupeeView(x)]));
 }
 
+/** A holding in rupees with what it's worth and its P&L, as the model reads it (tools and the prompt's context). */
+export const holdingView = (x: any) => {
+  const price = x.last_price_paise ?? x.avg_cost_paise;
+  return {
+    name: x.name, symbol: x.symbol ?? null, type: x.asset_type, quantity: x.quantity,
+    avg_cost_rupees: rupees(x.avg_cost_paise), last_price_rupees: rupees(price),
+    invested_rupees: rupees(Math.round(x.quantity * x.avg_cost_paise)), value_rupees: rupees(Math.round(x.quantity * price)),
+    pnl_rupees: rupees(Math.round(x.quantity * (price - x.avg_cost_paise))), price_as_of: x.price_updated_at ?? null,
+  };
+};
+
 /** A goal in rupees with what's left and how far along it is, so the model never does the arithmetic. */
 export const goalView = (g: any) => {
   const target = rupees(g.target_paise) ?? 0, current = rupees(g.current_paise) ?? 0;
@@ -57,12 +68,7 @@ export const TOOLS: ToolDef[] = [
         allocation: (s.allocation ?? []).map((a: any) => ({
           asset_type: a.asset_type, invested_rupees: rupees(a.invested_paise), value_rupees: rupees(a.value_paise), weight_pct: a.weight_pct,
         })),
-        holdings: (h.items ?? []).map((x: any) => ({
-          name: x.name, symbol: x.symbol, type: x.asset_type, quantity: x.quantity,
-          avg_cost_rupees: rupees(x.avg_cost_paise), last_price_rupees: rupees(x.last_price_paise),
-          invested_rupees: rupees(Math.round(x.quantity * x.avg_cost_paise)), value_rupees: rupees(Math.round(x.quantity * x.last_price_paise)),
-          pnl_rupees: rupees(Math.round(x.quantity * (x.last_price_paise - x.avg_cost_paise))),
-        })),
+        holdings: (h.items ?? []).map(holdingView),
       };
     },
   },

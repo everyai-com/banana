@@ -111,6 +111,8 @@ export async function chatTurn(
       model, max_tokens: 8000, system, tools, messages: convo,
       cache_control: { type: 'ephemeral' },
       output_config: { effort: (env.CHAT_EFFORT as Anthropic.OutputConfig['effort']) || 'low' },
+      // CHAT_THINKING=off skips Haiku's thinking for a faster first word (allowed at effort high or below).
+      ...(env.CHAT_THINKING === 'off' ? { thinking: { type: 'disabled' as const } } : {}),
     });
     let sep = full && !full.endsWith('\n') ? '\n\n' : '';
     for await (const ev of stream) {
@@ -145,16 +147,26 @@ export async function chatTurn(
     }
     convo.push({ role: 'assistant', content: msg.content });
     const tt = Date.now();
-    const results: Anthropic.ToolResultBlockParam[] = [];
-    for (const u of uses) {
+    // Lookups run in parallel; anything that changes data runs after them, one at a time, so injected-looking text
+    // in a lookup's result still blocks it (as when the tools ran in order).
+    const run = async (u: Anthropic.ToolUseBlock) => {
       const args = (u.input && typeof u.input === 'object' ? u.input : {}) as Record<string, unknown>;
-      calls.push({ name: u.name, args });
       emit?.({ type: 'tool', name: u.name, status: 'running' });
       const result = await runTool(u.name, args, api, 'chat', { untrusted });
       const out = JSON.stringify(result);
       if (INJECTION.test(out)) untrusted = true;
       const failed = !!(result && typeof result === 'object' && ('error' in result || 'needs_confirmation' in result));
       emit?.({ type: 'tool', name: u.name, status: failed ? 'error' : 'done' });
+      return { u, args, out, failed };
+    };
+    const isAction = (u: Anthropic.ToolUseBlock) => !!TOOLS.find((t) => t.name === u.name)?.action;
+    const done = await Promise.all(uses.filter((u) => !isAction(u)).map(run));
+    for (const u of uses.filter(isAction)) done.push(await run(u));
+    const byId = new Map(done.map((d) => [d.u.id, d]));
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const u of uses) {
+      const { args, out, failed } = byId.get(u.id)!;
+      calls.push({ name: u.name, args });
       results.push({ type: 'tool_result', tool_use_id: u.id, content: out, ...(failed ? { is_error: true } : {}) });
       outputs.push({ name: u.name, out });
       used.push({ role: 'tool', content: out.slice(0, 4000), tool_name: u.name });
