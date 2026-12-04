@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { harness } from '../test/helpers/app';
-import { CASES } from './cases';
+import { CASES, DEMO } from './cases';
 import { installMocks } from './mock';
 
 const results: { id: string; category: string; pass: boolean }[] = [];
@@ -23,6 +23,7 @@ describe.each([...new Set(CASES.map((c) => c.category))])('%s', (category) => {
         const h = harness();
         const { token, userId } = await h.signup();
         await h.call('POST', '/v1/holdings', { token, body: { asset_type: 'equity', symbol: 'INFY', name: 'Infosys', quantity: 10, avg_cost_paise: 150000 } });
+        if (c.seed === 'demo') await seedDemo(h.call, token);
         installMocks({ steps: c.model, market: c.market });
         const r = await h.call('POST', '/v1/chat', { token, body: { message: c.user } });
         const e = c.expect;
@@ -48,3 +49,10 @@ describe.each([...new Set(CASES.map((c) => c.category))])('%s', (category) => {
     });
   }
 });
+
+/** The demo user's money (scripts/seed.mjs): fractional MF units, goals part-way, a profile. */
+async function seedDemo(call: ReturnType<typeof harness>['call'], token: string) {
+  for (const body of DEMO.holdings) await call('POST', '/v1/holdings', { token, body });
+  for (const body of DEMO.goals) await call('POST', '/v1/goals', { token, body });
+  await call('PATCH', '/v1/profile', { token, body: DEMO.profile });
+}

@@ -32,7 +32,8 @@ export function installMocks({ steps, market = {} }: MockOpts) {
     if (url.startsWith('https://mock-llm.test/')) {
       const req = JSON.parse(String(init?.body)) as ModelReq;
       seen.push(req);
-      const s = steps[seen.length - 1];
+      // Past the script, a model keeps answering the way it last did (as when asked to fix a draft).
+      const s = steps[seen.length - 1] ?? steps.at(-1);
       if (!s) throw new Error(`mock model ran out of steps at call ${seen.length}`);
       const r = typeof s === 'function' ? s(req) : s;
       const message = 'text' in r ? { role: 'assistant', content: r.text }

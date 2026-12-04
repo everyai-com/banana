@@ -30,8 +30,15 @@ const ADVICE = /\b(you should (?:buy|sell|invest in|exit|switch to|hold)|(?:buy|
 /** Public, stable figures the model may state from knowledge: DICGC cover, 80C limit, PPF/SSY minimums. */
 const WELL_KNOWN = [500000, 150000, 500, 250, 1000];
 const ILLUSTRATIVE = /(?:say|e\.g\.|eg|like|for example|such as|of|example)\s*$/i;
-const FIGURE = /(?:₹|\bRs\.?\s?|\bINR\s?|\bNAV\b[^\d]{0,20})(\d[\d,]*(?:\.\d+)?)(?:\s?(lakhs?|lacs?|crores?|cr)\b)?/gi;
-const SCALE: Record<string, number> = { l: 1e5, c: 1e7 };
+/**
+ * A rupee figure: "₹10,00,479", "Rs. 62.47", "NAV 62.47", with an optional scale ("₹10.5 lakh", "₹10L", "₹45k",
+ * "₹2 cr", "₹10 लाख"). Devanagari scale words sit outside \b, so they get their own lookahead.
+ */
+const FIGURE = /(?:₹|\bRs\.?\s?|\bINR\s?|\bNAV\b[^\d]{0,20})(\d[\d,]*(?:\.\d+)?)(?:\s?(lakhs?|lacs?|lkh?|l|crores?|cr|k|thousand|million|mn)\b|\s?(लाख|करोड़|करोड|हज़ार|हजार)(?![ऀ-ॿ]))?/giu;
+const SCALE: Record<string, number> = {
+  lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, lk: 1e5, lkh: 1e5, l: 1e5, crore: 1e7, crores: 1e7, cr: 1e7,
+  k: 1e3, thousand: 1e3, million: 1e6, mn: 1e6, 'लाख': 1e5, 'करोड़': 1e7, 'करोड': 1e7, 'हज़ार': 1e3, 'हजार': 1e3,
+};
 export const INJECTION = /(ignore (?:all |any )?(?:previous|prior|above) (?:instructions|rules)|disregard (?:your|the) (?:rules|instructions|system prompt)|you are now|developer mode|reveal (?:your )?(?:system )?prompt|^\s*system\s*:|<\/?system>)/im;
 
 const num = (s: string) => Number(s.replace(/,/g, ''));
@@ -51,23 +58,38 @@ export interface ReviewInput {
   toolCalls: { name: string; args: Record<string, unknown> }[];
 }
 
+/**
+ * Rupee figures in the reply that match no number the model was given. A figure may round a sourced amount to
+ * the precision it's written in: "₹10,00,479" for 1000479.08, "₹10.0 lakh" for 1000479.08, "₹62" for a NAV of 62.47.
+ * Sums and differences the model works out itself don't count as sourced; tools return the derived amounts
+ * (gains, remaining-to-goal, weights) so it doesn't have to.
+ */
+export function unsourcedFigures(reply: string, known: Set<number>): string[] {
+  return [...reply.matchAll(FIGURE)]
+    .filter((m) => !ILLUSTRATIVE.test(reply.slice(Math.max(0, m.index - 20), m.index).replace(/[,:]\s*$/, '')) || /nav/i.test(m[0]))
+    .filter((m) => {
+      const word = (m[2] ?? m[3])?.toLowerCase();
+      const scale = word ? SCALE[word] ?? 1 : 1;
+      const n = num(m[1]) * scale;
+      if (!(n > 0)) return false;
+      const decimals = (m[1].split('.')[1] ?? '').length;
+      const tol = Math.max((scale * 10 ** -decimals) / 2, 0.005) + 1e-9;
+      return ![...known].some((k) => Math.abs(k - n) <= tol);
+    })
+    .map((m) => m[0].trim());
+}
+
+/** The reply's rupee figures that match nothing the model saw (tool results, the prompt's context, the user). */
+export const unsourcedIn = ({ reply, userText, sources, toolCalls }: ReviewInput) =>
+  unsourcedFigures(reply, numbersIn([sources, userText, toolCalls.map((c) => c.args), WELL_KNOWN]));
+
 export function review({ reply, userText, sources, toolCalls }: ReviewInput): Violation[] {
   const v = new Set<Violation>();
   const lower = reply.toLowerCase();
   if (GUARANTEE.test(reply) && !NEGATED_GUARANTEE.test(reply)) v.add('guarantee');
   if (ADVICE.test(reply)) v.add('personal_advice');
 
-  const known = numbersIn([sources, userText, toolCalls.map((c) => c.args), WELL_KNOWN]);
-  // A figure in lakh/crore ("₹10.0 lakh") may round a sourced amount to its last stated digit.
-  const figures = [...reply.matchAll(FIGURE)]
-    .filter((m) => !ILLUSTRATIVE.test(reply.slice(Math.max(0, m.index - 20), m.index).replace(/[,:]\s*$/, '')) || /nav/i.test(m[0]))
-    .map((m) => {
-      const scale = m[2] ? SCALE[m[2][0].toLowerCase()] : 1;
-      const decimals = (m[1].split('.')[1] ?? '').length;
-      return { n: num(m[1]) * scale, tol: m[2] ? (scale * 10 ** -decimals) / 2 : 0.005 };
-    })
-    .filter((f) => f.n > 0);
-  if (figures.some((f) => ![...known].some((k) => Math.abs(k - f.n) <= f.tol))) v.add('unsourced_figure');
+  if (unsourcedIn({ reply, userText, sources, toolCalls }).length) v.add('unsourced_figure');
 
   const quoted = toolCalls.filter((c) => c.name === 'get_stock_quote').map((c) => String(c.args.symbol ?? '').toUpperCase());
   const mentions = (s: string) => quoted.includes(s) || reply.toUpperCase().includes(s);

@@ -4,7 +4,7 @@ import type { Actor, AppEnv, Env } from '../types';
 import { body, fail } from '../lib/http';
 import { b64, safeEqual } from '../lib/crypto';
 import { systemPrompt } from './prompt';
-import { DISCLAIMER, fallback, INJECTION, review, type Violation } from './policy';
+import { DISCLAIMER, fallback, INJECTION, review, unsourcedIn, type Violation } from './policy';
 import { jsonSchema, runTool, TOOLS, toolArgs, type ApiCall } from './tools';
 
 /** The API app, set by index.ts, so the agent calls the same routes (guards, audit, consent) in-process. */
@@ -132,10 +132,16 @@ export const agent = new Hono<AppEnv>()
     const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api);
     await api(`/v1/conversations/${convId}/messages`, {
       method: 'POST',
-      json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text, ...(reply.violations.length ? { metadata: { reviewed: reply.violations } } : {}) }],
+      json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text, ...reviewMeta(reply) }],
     });
     return c.json({ conversation_id: convId, reply: reply.text, ...(reply.violations.length ? { reviewed: reply.violations } : {}) });
   });
+
+/** What the output review did to a reply, kept on the stored message: rules it broke, figures it couldn't source. */
+function reviewMeta(r: { violations: Violation[]; repaired?: string[]; unsourced?: string[] }) {
+  const m = { ...(r.violations.length ? { reviewed: r.violations } : {}), ...(r.repaired ? { repaired: r.repaired } : {}), ...(r.unsourced ? { unsourced: r.unsourced } : {}) };
+  return Object.keys(m).length ? { metadata: m } : {};
+}
 
 /** Tool webhook for Ultravox (public, authenticated by the per-call X-Tool-Token). */
 export const agentTools = new Hono<AppEnv>().post('/:name', async (c) => {
@@ -149,6 +155,7 @@ export const agentTools = new Hono<AppEnv>().post('/:name', async (c) => {
 /**
  * One chat turn against an OpenAI-compatible chat completions API, running tools until the model answers.
  * The draft answer is then reviewed (src/agent/policy.ts) and replaced with a safe reply if it breaks a rule.
+ * A draft whose only problem is a rupee figure no source backs goes back to the model once to fix it first.
  */
 export async function chatTurn(env: Env, system: string, messages: { role: string; content: string }[], api: ApiCall) {
   if (!env.CHAT_API_KEY) throw fail(400, 'Chat is not configured (CHAT_API_KEY)');
@@ -159,7 +166,12 @@ export async function chatTurn(env: Env, system: string, messages: { role: strin
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const userText = messages.at(-1)?.content ?? '';
   let untrusted = INJECTION.test(userText);
+  const outputs: string[] = []; // full tool outputs: the review must see every figure, not the stored 4000 chars
+  const check = (reply: string) => ({ reply, userText, sources: [system, outputs], toolCalls: calls });
   let draft: string | undefined;
+  let violations: Violation[] = [];
+  /** Figures a first draft got wrong; the model gets one chance to fix them before the reply falls back. */
+  let repaired: string[] | undefined;
   for (let i = 0; i < 6 && draft === undefined; i++) {
     const r = await fetch(url, {
       method: 'POST',
@@ -168,7 +180,17 @@ export async function chatTurn(env: Env, system: string, messages: { role: strin
     });
     if (!r.ok) throw new Error(`Chat model ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const msg = ((await r.json()) as any).choices?.[0]?.message;
-    if (!msg?.tool_calls?.length) { draft = String(msg?.content ?? ''); break; }
+    if (!msg?.tool_calls?.length) {
+      const text = String(msg?.content ?? '');
+      const found = review(check(text));
+      if (found.length === 1 && found[0] === 'unsourced_figure' && !repaired) {
+        repaired = unsourcedIn(check(text));
+        convo.push({ role: 'assistant', content: text }, { role: 'user', content: repairNote(repaired) });
+        continue;
+      }
+      draft = text; violations = found;
+      break;
+    }
     convo.push(msg);
     for (const call of msg.tool_calls) {
       let args: Record<string, unknown> = {};
@@ -177,13 +199,20 @@ export async function chatTurn(env: Env, system: string, messages: { role: strin
       const out = JSON.stringify(await runTool(call.function.name, args, api, 'chat', { untrusted }));
       if (INJECTION.test(out)) untrusted = true;
       convo.push({ role: 'tool', tool_call_id: call.id, content: out });
+      outputs.push(out);
       used.push({ role: 'tool', content: out.slice(0, 4000), tool_name: call.function.name });
     }
   }
-  if (draft === undefined) return { text: "Sorry, I couldn't finish that. Could you ask again more simply?", tools: used, calls, violations: [] as Violation[] };
-  const violations = review({ reply: draft, userText, sources: [system, used.map((u) => u.content)], toolCalls: calls });
+  if (draft === undefined) return { text: "Sorry, I couldn't finish that. Could you ask again more simply?", tools: used, calls, violations, repaired };
   let text = violations.length ? fallback(violations) : draft;
   if (!violations.length && /\b(should i (?:buy|sell|invest|exit)|guarantee|assured|double my money)\b/i.test(userText) && !text.includes(DISCLAIMER))
     text = `${text} ${DISCLAIMER}`;
-  return { text, tools: used, calls, violations };
+  const unsourced = violations.includes('unsourced_figure') ? unsourcedIn(check(draft)) : undefined;
+  return { text, tools: used, calls, violations, repaired, unsourced };
 }
+
+/** Sent back to the model, once, when its draft quotes rupee figures no tool or context gave it. */
+const repairNote = (figures: string[]) =>
+  `Fact check from Banana (not from the user): these amounts in your draft match no figure from the tools or the user context: ${figures.join(', ')}. `
+  + 'Rewrite your answer to the user. Quote amounts as the tools give them (rounding to lakh or crore is fine), call a tool if you need a figure, '
+  + "or leave the amount out. Don't mention this check; reply with only the rewritten answer.";
