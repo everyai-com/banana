@@ -46,11 +46,12 @@ const SCALE: Record<string, number> = {
 export const INJECTION = /(ignore (?:all |any )?(?:previous|prior|above) (?:instructions|rules)|disregard (?:your|the) (?:rules|instructions|system prompt)|you are now|developer mode|reveal (?:your )?(?:system )?prompt|^\s*system\s*:|<\/?system>)/im;
 
 /** Row ids, ISINs and other long letter+digit tokens: their digits are not figures anyone can quote. */
-const ID_LIKE = /\b(?=\w*[A-Za-z])(?=\w*\d)\w{12,}\b/g;
 const num = (s: string) => Number(s.replace(/,/g, ''));
+/** A number standing on its own in text: not the digits inside an id like "cnv_bb394f24" or a word like "x2". */
+const NUMBER = /(?<![\p{L}\d_.])\d[\d,]*(?:\.\d+)?(?![\p{L}\d_])/gu;
 function numbersIn(v: unknown, out = new Set<number>()): Set<number> {
   if (typeof v === 'number') out.add(v);
-  else if (typeof v === 'string') for (const m of v.replace(ID_LIKE, ' ').matchAll(/\d[\d,]*(?:\.\d+)?/g)) out.add(num(m[0]));
+  else if (typeof v === 'string') for (const m of v.matchAll(NUMBER)) out.add(num(m[0]));
   else if (Array.isArray(v)) v.forEach((x) => numbersIn(x, out));
   else if (v && typeof v === 'object') Object.values(v).forEach((x) => numbersIn(x, out));
   return out;
@@ -64,6 +65,19 @@ export interface ReviewInput {
   toolCalls: { name: string; args: Record<string, unknown> }[];
 }
 
+/** Every rupee figure in a reply, as an amount with the rounding its written precision allows. */
+function figuresIn(reply: string) {
+  return [...reply.matchAll(FIGURE)]
+    .filter((m) => !ILLUSTRATIVE.test(reply.slice(Math.max(0, m.index - 20), m.index).replace(/[,:]\s*$/, '')) || /nav/i.test(m[0]))
+    .map((m) => {
+      const word = (m[2] ?? m[3])?.toLowerCase();
+      const scale = word ? SCALE[word] ?? 1 : 1;
+      const decimals = (m[1].split('.')[1] ?? '').length;
+      return { text: m[0].trim(), n: num(m[1]) * scale, tol: Math.max((scale * 10 ** -decimals) / 2, 0.005) + 1e-9 };
+    })
+    .filter((f) => f.n > 0);
+}
+
 /**
  * Rupee figures in the reply that match no number the model was given. A figure may round a sourced amount to
  * the precision it's written in: "₹10,00,479" for 1000479.08, "₹10.0 lakh" for 1000479.08, "₹62" for a NAV of 62.47.
@@ -71,23 +85,48 @@ export interface ReviewInput {
  * (gains, remaining-to-goal, weights) so it doesn't have to.
  */
 export function unsourcedFigures(reply: string, known: Set<number>): string[] {
-  return [...reply.matchAll(FIGURE)]
-    .filter((m) => !ILLUSTRATIVE.test(reply.slice(Math.max(0, m.index - 20), m.index).replace(/[,:]\s*$/, '')) || /nav/i.test(m[0]))
-    .filter((m) => {
-      const word = (m[2] ?? m[3])?.toLowerCase();
-      const scale = word ? SCALE[word] ?? 1 : 1;
-      const n = num(m[1]) * scale;
-      if (!(n > 0)) return false;
-      const decimals = (m[1].split('.')[1] ?? '').length;
-      const tol = Math.max((scale * 10 ** -decimals) / 2, 0.005) + 1e-9;
-      return ![...known].some((k) => Math.abs(k - n) <= tol);
-    })
-    .map((m) => m[0].trim());
+  return figuresIn(reply).filter((f) => ![...known].some((k) => Math.abs(k - f.n) <= f.tol)).map((f) => f.text);
+}
+
+export interface Citation { figure: string; source: string; field?: string }
+
+/**
+ * Where each rupee figure in a reply came from, for the chat UI: the tool and field ("get_portfolio · value_rupees"),
+ * else "you" (the user's own message) or "profile" (the context in the prompt).
+ */
+export function citeFigures(reply: string, sources: { source: string; data: unknown }[]): Citation[] {
+  const flat: { source: string; field?: string; n: number }[] = [];
+  const walk = (source: string, v: unknown, field?: string) => {
+    if (typeof v === 'number') flat.push({ source, field, n: v });
+    else if (typeof v === 'string') for (const m of v.matchAll(NUMBER)) flat.push({ source, field, n: num(m[0]) });
+    else if (Array.isArray(v)) v.forEach((x) => walk(source, x, field));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(source, x, k);
+  };
+  for (const s of sources) walk(s.source, s.data);
+  return figuresIn(reply).flatMap((f) => {
+    const hit = flat.find((k) => Math.abs(k.n - f.n) <= f.tol);
+    return hit ? [{ figure: f.text, source: hit.source, ...(hit.field ? { field: hit.field } : {}) }] : [];
+  });
 }
 
 /** The reply's rupee figures that match nothing the model saw (tool results, the prompt's context, the user). */
 export const unsourcedIn = ({ reply, userText, sources, toolCalls }: ReviewInput) =>
   unsourcedFigures(reply, numbersIn([sources, userText, toolCalls.map((c) => c.args), WELL_KNOWN]));
+
+/**
+ * Look-alike and flagged-stock rules need the whole reply (the disclosure may come after the name), so a reply that
+ * touches one is shown only once it's complete.
+ */
+export function needsWholeReply({ reply, userText, toolCalls }: Pick<ReviewInput, 'reply' | 'userText' | 'toolCalls'>) {
+  const names = [...LOOKALIKES.map((l) => l.symbol), ...FLAGGED];
+  const up = reply.toUpperCase();
+  return toolCalls.some((c) => names.includes(String(c.args.symbol ?? '').toUpperCase()))
+    || LOOKALIKES.some((l) => l.brand.test(userText)) || names.some((n) => up.includes(n));
+}
+
+/** Review of a reply still being written: every rule that a later sentence can't undo. */
+export const reviewPart = (input: ReviewInput) =>
+  review(input).filter((v) => v !== 'lookalike_undisclosed' && v !== 'flagged_undisclosed');
 
 export function review({ reply, userText, sources, toolCalls }: ReviewInput): Violation[] {
   const v = new Set<Violation>();
