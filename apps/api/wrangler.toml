@@ -1,0 +1,17 @@
+name = "banana-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "banana"
+database_id = "00000000-0000-0000-0000-000000000000" # replace after `wrangler d1 create banana`
+migrations_dir = "migrations"
+
+[vars]
+ALLOWED_ORIGINS = "http://localhost:5173"
+
+# Secrets (wrangler secret put / .dev.vars):
+#   VAULT_KEY      base64 32-byte AES-256 key  (openssl rand -base64 32)
+#   SERVICE_TOKEN  shared secret for internal callers (voice agent, WhatsApp worker)

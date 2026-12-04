@@ -1,0 +1,3 @@
+{ "name": "Banana", "short_name": "Banana", "start_url": "/", "display": "standalone",
+  "background_color": "#fffbea", "theme_color": "#facc15",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

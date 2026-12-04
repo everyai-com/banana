@@ -1,3 +1,74 @@
 # 🍌 Banana
 
-Voice + chat AI money companion.
+Voice and chat AI money companion for Indian retail investors.
+
+```
+apps/api   Cloudflare Worker (Hono + D1): auth, Vault, profile memory, holdings, goals, transcripts, consent, audit
+apps/web   React + Vite + Tailwind web app (🍌 favicon / app icon)
+```
+
+## Run it locally
+
+Needs Node 20+.
+
+```bash
+npm install
+cp apps/api/.dev.vars.example apps/api/.dev.vars
+# put a real key in .dev.vars: VAULT_KEY=$(openssl rand -base64 32)
+npm run db:migrate          # local D1 (SQLite under apps/api/.wrangler)
+npm run db:seed             # demo user: priya@banana.dev / banana123
+npm run dev:api             # http://localhost:8787
+npm run dev:web             # http://localhost:5173 (proxies /api to the Worker)
+npm test                    # unit tests (guard, Vault crypto, P&L)
+npm run typecheck
+```
+
+## Deploy (Cloudflare Workers + D1)
+
+```bash
+cd apps/api
+npx wrangler d1 create banana            # paste database_id into wrangler.toml
+npx wrangler d1 migrations apply banana --remote
+npx wrangler secret put VAULT_KEY        # openssl rand -base64 32; keep a backup, losing it loses the Vault
+npx wrangler secret put SERVICE_TOKEN
+npx wrangler deploy
+```
+Set `ALLOWED_ORIGINS` in `wrangler.toml` to the web app's origin, and build the web app with `VITE_API_URL=https://<worker-url>`.
+The web app is static (`apps/web/dist`) and can go to Cloudflare Pages / Workers static assets.
+
+## Rules baked in
+
+- **Never collect Aadhaar, PAN, bank account/card numbers, IFSC, demat IDs or credentials (PIN/OTP/password).**
+  `src/lib/guard.ts` rejects them on every write (HTTP 422). Transcripts are the exception: they're kept, but the identifier is replaced with `[redacted:<kind>]`.
+- Money is integer **paise** everywhere (`*_paise` columns).
+- Vault: AES-256-GCM with `VAULT_KEY`; ciphertext is bound to `user_id:item_id` (AAD). Listing returns labels only; each decrypt is audit-logged. `key_version` exists for rotation.
+- Every write and every agent read (`/v1/context`) goes to `audit_log` with the actor.
+- Consent is an append-only ledger; the latest row per purpose wins. `memory` consent off ⇒ agents can't add memory facts.
+
+## API (all under `/v1`, JSON)
+
+| | |
+|---|---|
+| `POST /auth/signup` `{name,email,password,phone?,consents:{terms:true,privacy:true}}` | returns `{user, token}` |
+| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | |
+| `GET/PATCH /profile` | structured financial profile |
+| `GET/POST /profile/memory`, `DELETE /profile/memory/:id` | memory facts the agents learn (soft delete = "forget") |
+| `GET/POST /vault`, `GET/DELETE /vault/:id` | encrypted items |
+| `/holdings`, `/goals`, `/alerts` | CRUD: `GET /`, `POST /`, `GET/PATCH/DELETE /:id` |
+| `GET /portfolio/summary` | invested, value, P&L, allocation |
+| `GET/POST /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` (one or an array), `POST /conversations/:id/end` | call/chat history |
+| `GET/POST /consents`, `GET /audit` | |
+| `POST /guard/check` `{text}` | is this text safe to store? |
+| `GET /context` | everything an agent needs for a turn: profile, memory, portfolio, goals, alerts, recent call summaries |
+
+Auth: users send `Authorization: Bearer <token>`. Internal services (voice agent, WhatsApp worker, alert jobs) send
+`X-Service-Token: <SERVICE_TOKEN>`, `X-User-Id: <user id>`, `X-Actor: agent:voice | agent:chat | agent:whatsapp | system`.
+
+## Extension points
+
+- **Voice agent (Ultravox):** call `GET /v1/context` at call start, `POST /v1/conversations` with `external_id` = call id, stream transcript into `/messages`, save learnings via `/profile/memory`, close with `/end` + summary. Tool endpoints can be mounted as a new router in `apps/api/src/index.ts` (e.g. `/v1/voice`).
+- **Dashboard:** `apps/web/src/App.tsx` `Home` is a placeholder; `apps/web/src/api.ts` is the client to extend.
+- **WhatsApp:** `users.phone` (E.164) maps senders to users; `whatsapp_messages` consent; conversations with `channel = 'whatsapp'`; alerts have `channel`.
+- **Alerts / prices:** `alerts.rule` is JSON for a future cron worker; `holdings.last_price_paise` + `price_updated_at` for a price job.
+- **Evals / compliance:** `audit_log`, `consents` and `guard.ts` (+ its tests) are the places to extend.
+- New tables: add `apps/api/migrations/000N_*.sql`.

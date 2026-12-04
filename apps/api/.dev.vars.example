@@ -1,0 +1,2 @@
+VAULT_KEY=REPLACE_WITH_openssl_rand_-base64_32
+SERVICE_TOKEN=dev-service-token
