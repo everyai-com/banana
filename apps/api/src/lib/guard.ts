@@ -13,6 +13,13 @@ const PATTERNS: { kind: string; re: RegExp }[] = [
   { kind: 'credential', re: /\b(?:password|passcode|pin|otp|mpin|tpin)\b\s*(?:is|:|=)\s*\S+/i },
 ];
 
+/** How each kind reads in a message to the user. */
+export const KIND_LABEL: Record<string, string> = {
+  aadhaar: 'Aadhaar numbers', pan: 'PAN numbers', card_number: 'card numbers', ifsc: 'IFSC codes', demat_id: 'demat IDs',
+  bank_account: 'bank account numbers', credential: 'passwords, PINs or OTPs',
+};
+export const kindList = (kinds: string[]) => kinds.map((k) => KIND_LABEL[k] ?? k).join(', ');
+
 export function findForbidden(text: string): string[] {
   return PATTERNS.filter((p) => p.re.test(text)).map((p) => p.kind);
 }
