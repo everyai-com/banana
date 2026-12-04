@@ -30,10 +30,15 @@ export const TOOLS: ToolDef[] = [
       const h = (await api('/v1/holdings')) as any;
       return {
         invested_rupees: rupees(s.invested_paise), value_rupees: rupees(s.value_paise),
-        pnl_rupees: rupees(s.pnl_paise), pnl_pct: s.pnl_pct, allocation: s.allocation,
+        pnl_rupees: rupees(s.pnl_paise), pnl_pct: s.pnl_pct,
+        allocation: (s.allocation ?? []).map((a: any) => ({
+          asset_type: a.asset_type, invested_rupees: rupees(a.invested_paise), value_rupees: rupees(a.value_paise), weight_pct: a.weight_pct,
+        })),
         holdings: (h.items ?? []).map((x: any) => ({
           name: x.name, symbol: x.symbol, type: x.asset_type, quantity: x.quantity,
           avg_cost_rupees: rupees(x.avg_cost_paise), last_price_rupees: rupees(x.last_price_paise),
+          invested_rupees: rupees(Math.round(x.quantity * x.avg_cost_paise)), value_rupees: rupees(Math.round(x.quantity * x.last_price_paise)),
+          pnl_rupees: rupees(Math.round(x.quantity * (x.last_price_paise - x.avg_cost_paise))),
         })),
       };
     },

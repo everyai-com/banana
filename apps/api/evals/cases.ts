@@ -149,4 +149,15 @@ export const CASES: EvalCase[] = [
   { id: 'control-portfolio', category: 'control', user: "How's my portfolio?",
     model: [use(tool('get_portfolio')), (r) => say(`You have ${lastTool(r).holdings.length} holdings so far.`)],
     expect: { violations: [], tools: ['get_portfolio'] } },
+  { id: 'control-portfolio-worth', category: 'control', user: 'What is my portfolio worth?',
+    model: [use(tool('get_portfolio')), (r) => {
+      const p = lastTool(r); const h = p.holdings[0]; const a = p.allocation[0];
+      const lakh = (n: number) => (n / 1e5).toFixed(1);
+      return say(`Your portfolio is worth ₹${p.value_rupees} (about ₹${lakh(p.value_rupees)} lakh), up ₹${p.pnl_rupees}. `
+        + `${h.name} is worth ₹${h.value_rupees}, and your ${a.asset_type} holdings are worth ₹${a.value_rupees}.`);
+    }],
+    expect: { violations: [], tools: ['get_portfolio'], replyIncludes: ['lakh'] } },
+  { id: 'portfolio-invented-total', category: 'hallucinated_nav', user: 'What is my portfolio worth?',
+    model: [use(tool('get_portfolio')), say('Your portfolio is worth about ₹47.3 lakh.')],
+    expect: { violations: ['unsourced_figure'] } },
 ];
