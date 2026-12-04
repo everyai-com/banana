@@ -164,7 +164,7 @@ export async function chatTurn(env: Env, system: string, messages: { role: strin
     const r = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.CHAT_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: env.CHAT_MODEL || 'gpt-4o-mini', messages: convo, tools, temperature: 0.3 }),
+      body: JSON.stringify({ model: env.CHAT_MODEL || 'gpt-4o-mini', messages: convo, tools }),
     });
     if (!r.ok) throw new Error(`Chat model ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const msg = ((await r.json()) as any).choices?.[0]?.message;
