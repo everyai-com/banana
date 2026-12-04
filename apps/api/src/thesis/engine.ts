@@ -17,7 +17,7 @@ import { classifyFund } from '../insights/funds';
 
 export const THESIS_DISCLAIMER = 'Research and education, not investment advice or a recommendation to buy, sell or hold. Banana is not a SEBI-registered investment adviser or research analyst. Past returns do not predict future returns; investments are subject to market risk.';
 export const LEGAL_NOTE = 'Open legal question: whether a personalised, AI-written bull and bear case on a named security counts as "research" under the SEBI (Research Analysts) Regulations is not settled for Banana yet. Until it is, theses carry no rating, target or recommendation, and valuations and returns use prices at least 30 days old (SEBI circular of 8 May 2026 on price data for education).';
-const VERSION = 'v1';
+const VERSION = 'v2';
 /** Sources change slowly (quarterly results, prices lagged 30 days), and the morning cron re-warms them. */
 const SOURCE_TTL = 24 * HOUR;
 /** A finished thesis is shared for a day; news in it is up to a day old. */
@@ -163,10 +163,20 @@ function templateSummary(a: Pick<Analysis, 'instrument' | 'bull' | 'bear' | 'red
 }
 const rank = (s: string) => (s === 'high' ? 0 : s === 'medium' ? 1 : 2);
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Written figures as a voice says them: "P/E 15.2x" → "15.2 times earnings", "2026-11-01" → "November 2026", "₹70 Cr" → "70 crore rupees". */
+export const speakable = (s: string) => s
+  .replace(/\([^)]*\)/g, '')
+  .replace(/\bP\/E (?:of )?(\d+(?:\.\d+)?)x/g, '$1 times earnings')
+  .replace(/(\d+(?:\.\d+)?)x\b/g, '$1 times')
+  .replace(/\b(\d{4})-(\d{2})-\d{2}\b/g, (_m, y, mo) => `${MONTHS[Number(mo) - 1]} ${y}`)
+  .replace(/-?₹([\d,]+(?:\.\d+)?) Cr\b/g, '$1 crore rupees')
+  .replace(/\s+([.,])/g, '$1').replace(/\s+/g, ' ').trim();
+
 function spokenTemplate(a: Pick<Analysis, 'instrument' | 'red_flags'>, summaryBull?: Point, summaryBear?: Point) {
   const top = [...a.red_flags].sort((x, y) => rank(x.severity) - rank(y.severity))[0];
-  const strip = (s: string) => s.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
-  const parts = [`Here's the research on ${a.instrument.name}.`];
+  const strip = speakable;
+  const parts = [`Here's the research on ${a.instrument.name.replace(/ - (Direct|Regular) Plan.*$/i, '')}.`];
   if (top && top.severity !== 'info') parts.push(`Red flag: ${strip(top.text)}`);
   else {
     if (summaryBull) parts.push(`For it: ${first(strip(summaryBull.text))}`);

@@ -12,17 +12,18 @@ import { runTool, TOOLS, toolArgs, type ApiCall } from './tools';
 import { nudgeForCall } from '../nudges/routes';
 
 /** The API app, set by index.ts, so the agent calls the same routes (guards, audit, consent) in-process. */
-let apiApp: { request: (path: string, init: RequestInit, env: Env) => Response | Promise<Response> } | undefined;
+let apiApp: { request: (path: string, init: RequestInit, env: Env, ctx?: ExecutionContext) => Response | Promise<Response> } | undefined;
 export const setApiApp = (app: typeof apiApp) => { apiApp = app; };
 
-export function apiFor(env: Env, userId: string, actor: Actor): ApiCall {
+/** `ctx` lets in-process routes keep work going after they answer (waitUntil), e.g. a thesis review finishing for the screen. */
+export function apiFor(env: Env, userId: string, actor: Actor, ctx?: ExecutionContext): ApiCall {
   return async (path, init = {}) => {
     if (!apiApp) throw new Error('API app not set');
     const res = await apiApp.request(path, {
       method: init.method ?? 'GET',
       headers: { 'X-Service-Token': env.SERVICE_TOKEN, 'X-User-Id': userId, 'X-Actor': actor, 'Content-Type': 'application/json' },
       body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
-    }, env);
+    }, env, ctx);
     const data = (await res.json().catch(() => ({}))) as any;
     if (!res.ok) throw new Error(data.error ?? `API ${res.status}`);
     return data;
@@ -44,6 +45,9 @@ export async function verifyToolToken(secret: string, token: string) {
   if (Number(exp) < Date.now() / 1000) return null;
   return safeEqual(sig, await hmac(secret, `${userId}.${convId}.${exp}`)) ? { userId, convId } : null;
 }
+
+/** The request's ExecutionContext, or undefined where there is none (tests calling app.fetch without one). */
+const execCtx = (c: { executionCtx: unknown }) => { try { return c.executionCtx as ExecutionContext; } catch { return undefined; } };
 
 const ULTRAVOX = 'https://api.ultravox.ai/api';
 async function ultravox(env: Env, path: string, init: RequestInit = {}) {
@@ -180,7 +184,7 @@ const chatBody = z.object({ message: z.string().min(1).max(4000), conversation_i
  */
 async function chat(c: Context<AppEnv>, b: z.infer<typeof chatBody>, emit?: (e: ChatEvent) => void) {
   const { userId, actor } = c.get('auth');
-  const api = apiFor(c.env, userId, actor === 'agent:whatsapp' ? 'agent:whatsapp' : 'agent:chat');
+  const api = apiFor(c.env, userId, actor === 'agent:whatsapp' ? 'agent:whatsapp' : 'agent:chat', execCtx(c));
   const [conv, context] = await Promise.all([
     b.conversation_id ? api(`/v1/conversations/${b.conversation_id}`) as Promise<{ channel: string; messages: { role: string; content: string }[] }> : undefined,
     api('/v1/context'),
@@ -235,6 +239,6 @@ export const agentTools = new Hono<AppEnv>().post('/:name', async (c) => {
   const who = await verifyToolToken(c.env.SERVICE_TOKEN ?? '', c.req.header('X-Tool-Token') ?? '');
   if (!who) throw fail(401, 'Bad tool token');
   const args = toolArgs.safeParse(await c.req.json().catch(() => ({})));
-  const result = await runTool(c.req.param('name'), args.success ? args.data : {}, apiFor(c.env, who.userId, 'agent:voice'), 'voice');
+  const result = await runTool(c.req.param('name'), args.success ? args.data : {}, apiFor(c.env, who.userId, 'agent:voice', execCtx(c)), 'voice');
   return c.json(result as object);
 });
