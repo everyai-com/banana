@@ -104,7 +104,7 @@
 }
 
 /* Height of the phone bottom nav (App.tsx), so sticky things like the chat composer sit above it. */
-:root { --bottom-nav-h: calc(65px + env(safe-area-inset-bottom)); }
+:root { --bottom-nav-h: calc(63px + env(safe-area-inset-bottom)); } /* Shell.tsx TabBar: 62px row + 1px border */
 @media (min-width: 64rem) { :root { --bottom-nav-h: 0px; } }
 
 @layer base {

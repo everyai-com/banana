@@ -229,7 +229,7 @@ function Detail({ id }: { id: string }) {
 
       <div className="rounded-2xl bg-sunken p-4 text-xs text-ink-2 space-y-1.5"><p className="font-semibold text-ink">{t.legal_note}</p><p>{t.disclaimer}</p></div>
       <div className="h-20 lg:hidden" />
-      <div className="fixed lg:static inset-x-0 bottom-[calc(62px+env(safe-area-inset-bottom))] z-20 px-4 pb-3 pt-6 lg:p-0 bg-gradient-to-t from-paper via-paper/90 to-transparent lg:bg-none">
+      <div className="fixed lg:static inset-x-0 bottom-[var(--bottom-nav-h)] z-20 px-4 pb-3 pt-6 lg:p-0 bg-gradient-to-t from-paper via-paper/90 to-transparent lg:bg-none">
         <button onClick={() => v.start(`${t.instrument.name} ka thesis samjhao: bull case aur bear case dono, simple words mein.`)}
           className="press w-full lg:w-auto h-14 px-7 rounded-full bg-banana text-on-banana font-extrabold inline-flex items-center justify-center gap-2.5 shadow-[var(--shadow-glow)]">
           <BarsGlyph size={0.24} />Talk it through with Banana</button>
