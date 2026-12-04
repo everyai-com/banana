@@ -124,3 +124,14 @@ Pure calculators (`xray.ts`, `goals.ts`, `tax.ts`, `briefing.ts`) behind `/v1/in
 - **Output review** (`src/agent/policy.ts`): every chat reply is checked before it is sent or stored. A reply that promises returns, makes a buy/sell call, states a ₹/NAV figure no tool returned, skips a look-alike or surveillance warning, leaks the prompt or carries an ID number is replaced with a safe answer; the violation is kept in the message's metadata. After injected-looking text appears in a turn, action tools are refused. Voice replies are generated inside Ultravox, so only their tool calls get these checks.
 - **Compliance tests** (`test/compliance.test.ts`): consent ledger, audit coverage and actors, no vault plaintext in audit, and account deletion. Route tests run the real app on an in-memory SQLite D1 (`test/helpers/d1.ts`, needs Node 22+).
 - **`DELETE /v1/account`** with `{"confirm":"DELETE"}`: the signed-in user only (never an agent token). Hard-deletes every personal-data table in one transaction; audit rows are kept for accountability with IP and detail scrubbed.
+
+## iOS app (apps/mobile)
+
+The App Store app is apps/web in a Capacitor 9 shell (bundle `com.everyai.banana`, team M359MD8CXK), so the web and the app stay one codebase.
+`apps/mobile/vite.config.ts` builds apps/web with one swap: `src/main.tsx` there installs the native hooks (`src/native.ts`: Face ID lock, APNs push, haptics, status bar, splash) and then runs the web entry. The app talks to the live API from `capacitor://localhost`, which is in `ALLOWED_ORIGINS`.
+
+```sh
+npm run ios                          # build the web bundle and cap sync ios (needs Xcode on a Mac)
+npm -w @banana/mobile run open:ios   # open in Xcode
+npm -w @banana/mobile run assets     # re-render the icon and splash from apps/web/public/banana.svg
+```
