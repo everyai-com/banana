@@ -57,7 +57,7 @@ export const transactionSchema = z.object({
 export const transactions = userCrud({ table: 'investment_transactions', prefix: 'txn', schema: transactionSchema, orderBy: 'txn_date DESC', auditType: 'transaction' });
 export const holdings = userCrud({ table: 'holdings', prefix: 'hld', schema: holdingSchema, orderBy: 'name', auditType: 'holding' });
 export const goals = userCrud({ table: 'goals', prefix: 'gol', schema: goalSchema, orderBy: 'priority, target_date', auditType: 'goal' });
-export const alerts = userCrud({ table: 'alerts', prefix: 'alr', schema: alertSchema, orderBy: 'created_at DESC', auditType: 'alert' });
+export const alerts = userCrud({ table: 'alerts', prefix: 'alr', schema: alertSchema, orderBy: 'created_at DESC', auditType: 'alert', touch: false });
 
 type HoldingRow = { asset_type: string; quantity: number; avg_cost_paise: number; last_price_paise: number | null };
 

@@ -70,7 +70,8 @@ export const admin = new Hono<AppEnv>()
   .get('/conversations', async (c) => {
     const { results } = await c.env.DB.prepare(
       `SELECT cv.id, cv.channel, cv.status, cv.summary, cv.started_at, cv.duration_sec, u.name AS user_name, u.id AS user_id,
-        (SELECT COUNT(*) FROM messages WHERE conversation_id = cv.id) AS message_count
+        (SELECT COUNT(*) FROM messages WHERE conversation_id = cv.id) AS message_count,
+        (SELECT substr(content, 1, 200) FROM messages WHERE conversation_id = cv.id AND role = 'user' ORDER BY created_at, rowid LIMIT 1) AS preview
        FROM conversations cv JOIN users u ON u.id = cv.user_id ORDER BY cv.started_at DESC LIMIT 200`,
     ).all();
     return c.json({ items: results });

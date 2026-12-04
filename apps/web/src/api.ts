@@ -65,7 +65,7 @@ export interface Holding {
 }
 export interface GoalFull extends Goal { category: string; monthly_sip_paise: number; priority: number; status: string }
 export interface Message { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; content: string; tool_name: string | null; created_at: string }
-export interface ConversationFull extends Conversation { status: string; ended_at: string | null; duration_sec: number | null; external_id: string | null }
+export interface ConversationFull extends Conversation { status: string; ended_at: string | null; duration_sec: number | null; external_id: string | null; preview?: string | null; message_count?: number }
 export interface Alert { id: string; kind: string; title: string; body: string | null; channel: string; status: string; triggered_at: string | null; created_at: string }
 export interface ConnectedApp { id: string; provider: string; status: string; detail: string | null; connected_at: string; last_sync_at: string | null }
 export interface Consent { purpose: string; granted: number; version: string; channel: string; created_at: string }
@@ -103,6 +103,10 @@ export const Api = {
   consents: () => items<Consent>('/v1/consents'),
   setConsent: (purpose: string, granted: boolean) => api('/v1/consents', { method: 'POST', json: { purpose, granted } }),
   vault: () => items<VaultItem>('/v1/vault'),
+  addVault: (b: { kind: string; label: string; value: string }) => api<VaultItem>('/v1/vault', { method: 'POST', json: b }),
+  readVault: (id: string) => api<VaultItem & { value: string }>(`/v1/vault/${id}`),
+  deleteVault: (id: string) => api(`/v1/vault/${id}`, { method: 'DELETE' }),
+  deleteAccount: () => api('/v1/account', { method: 'DELETE', json: { confirm: 'DELETE' } }),
   profile: () => api<Profile>('/v1/profile'),
   updateProfile: (p: Profile) => api<Profile>('/v1/profile', { method: 'PATCH', json: p }),
   memory: () => items<MemoryFact>('/v1/profile/memory'),
@@ -121,6 +125,11 @@ export const Api = {
   },
 };
 
+/** What a conversation is about: its summary, else the first thing the user said. */
+export const convTitle = (c: { summary: string | null; preview?: string | null; status?: string }) =>
+  c.summary ?? c.preview ?? (c.status === 'active' ? 'Just started' : 'No transcript');
+export const CHANNEL_LABEL: Record<string, string> = { voice: 'Call', chat: 'Chat', whatsapp: 'WhatsApp', web: 'Web', email: 'Email' };
+
 export const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 export const compactInr = (paise: number) => {
   const r = paise / 100, a = Math.abs(r);
@@ -128,6 +137,8 @@ export const compactInr = (paise: number) => {
   if (a >= 1e5) return `₹${(r / 1e5).toFixed(2)} L`;
   return inr(paise);
 };
-export const when = (s: string | null) => s ? new Date(s.replace(' ', 'T') + (s.includes('Z') ? '' : 'Z')).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
-export const day = (s: string | null) => s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+/** SQLite "YYYY-MM-DD HH:MM:SS" is UTC; Safari can't parse the space form, so normalise it. Date-only strings stay as-is. */
+const parse = (s: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s : s.replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z'));
+export const when = (s: string | null) => s ? parse(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
+export const day = (s: string | null) => s ? parse(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 export const dur = (sec: number | null) => sec == null ? '' : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`;

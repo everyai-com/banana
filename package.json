@@ -12,6 +12,11 @@
     "test": "npm -w @banana/api run test",
     "typecheck": "npm -w @banana/api run typecheck && npm -w @banana/web run typecheck",
     "build": "npm -w @banana/web run build",
-    "eval": "npm -w @banana/api run eval"
+    "eval": "npm -w @banana/api run eval",
+    "e2e": "playwright test -c e2e/playwright.config.ts",
+    "e2e:fast": "playwright test -c e2e/playwright.config.ts --grep-invert \"@llm|@voice\""
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1"
   }
 }

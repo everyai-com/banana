@@ -96,10 +96,10 @@ export function Field({ label, hint, ...p }: React.InputHTMLAttributes<HTMLInput
   );
 }
 
-export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
-      className={cx('relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-gain' : 'bg-line-strong')}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
+      className={cx('relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50', on ? 'bg-gain' : 'bg-line-strong')}>
       <span className={cx('absolute top-[3px] h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-all duration-300 ease-[var(--ease-spring)]', on ? 'left-[21px]' : 'left-[3px]')} />
     </button>
   );

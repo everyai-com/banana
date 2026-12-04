@@ -1,4 +1,4 @@
-import { Api, day, dur, when } from '../api';
+import { Api, CHANNEL_LABEL, convTitle, day, dur, when } from '../api';
 import { Button, CHANNEL_ICON, Card, Empty, PageHead, Pill, Skeleton, cx, useLoad } from '../ui';
 import { Transcript } from './Calls';
 
@@ -25,14 +25,14 @@ function Review({ id }: { id?: string }) {
   const { data: conv } = useLoad(() => (id ? Api.admin.conversation(id) : Promise.resolve(undefined)), [id]);
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-      <Card pad={false}>{!data ? <div className="p-4"><Skeleton /></div> : (
+      <Card pad={false}>{!data ? <div className="p-4"><Skeleton /></div> : !data.length ? <Empty icon="💬" title="No conversations yet" /> : (
         <ul className="divide-y divide-line">{data.map((c) => (
           <li key={c.id}><a href={`#/admin/review/${c.id}`} className={cx('block p-4', id === c.id ? 'bg-banana-soft' : 'hover:bg-sunken')}>
             <div className="flex items-center gap-2 text-xs text-ink-3"><span>{CHANNEL_ICON[c.channel]}</span><span className="font-medium text-ink">{c.user_name}</span><span>· {when(c.started_at)}</span><span className="ml-auto">{c.message_count} msgs</span></div>
-            <p className="text-sm mt-1 line-clamp-2">{c.summary ?? '—'}</p></a></li>))}</ul>)}
+            <p className={cx('text-sm mt-1 line-clamp-2', !c.summary && 'text-ink-2')}>{convTitle(c)}</p></a></li>))}</ul>)}
       </Card>
       <Card>{!id ? <Empty icon="🔍" title="Pick a conversation to review" /> : !conv ? <Skeleton className="h-64" /> : (
-        <div><div className="flex flex-wrap items-center gap-2 mb-4"><Pill tone="ink">{conv.user_name}</Pill><Pill>{conv.channel}</Pill><Pill>{conv.status}</Pill>
+        <div><div className="flex flex-wrap items-center gap-2 mb-4"><Pill tone="ink">{conv.user_name}</Pill><Pill>{CHANNEL_LABEL[conv.channel] ?? conv.channel}</Pill><Pill>{conv.status}</Pill>
           <span className="text-xs text-ink-3">{when(conv.started_at)} {conv.duration_sec ? `· ${dur(conv.duration_sec)}` : ''}</span></div>
           {conv.summary && <p className="rounded-2xl bg-sunken p-4 mb-5 text-sm">{conv.summary}</p>}
           <Transcript messages={conv.messages} userLabel={conv.user_name} /></div>)}
@@ -63,7 +63,7 @@ function Waitlist() {
       <table className="w-full text-sm min-w-[560px]"><thead><tr className="text-left text-xs text-ink-3 border-b border-line">
         <th className="font-medium py-3 pl-6">Person</th><th className="font-medium">Source</th><th className="font-medium">Status</th><th className="font-medium">Joined</th><th className="pr-6" /></tr></thead>
         <tbody className="divide-y divide-line">{data.map((w) => (
-          <tr key={w.id}><td className="py-3 pl-6"><p className="font-medium">{w.name ?? '—'}</p><p className="text-xs text-ink-3">{w.email ?? w.phone ?? '—'}</p></td>
+          <tr key={w.id}><td className="py-3 pl-6"><p className="font-medium">{w.name ?? w.email ?? w.phone ?? '—'}</p>{w.name && <p className="text-xs text-ink-3">{w.email ?? w.phone}</p>}</td>
             <td className="text-ink-2">{w.source ?? '—'}</td><td><Pill tone={w.status === 'joined' ? 'gain' : w.status === 'invited' ? 'banana' : 'neutral'}>{w.status}</Pill></td>
             <td className="text-ink-2">{when(w.created_at)}</td>
             <td className="pr-6 text-right">{w.status === 'waiting' && <Button variant="outline" className="h-8 px-3" onClick={() => Api.admin.setWaitlist(w.id, 'invited').then(reload)}>Invite</Button>}</td></tr>))}</tbody></table>)}

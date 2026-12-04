@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { HTTPException } from 'hono/http-exception';
 import type { Actor, AppEnv, Env } from '../types';
 import { body, fail } from '../lib/http';
 import { b64, safeEqual } from '../lib/crypto';
@@ -148,14 +149,23 @@ export const agent = new Hono<AppEnv>()
     const b = await body(c, z.object({ message: z.string().min(1).max(4000), conversation_id: z.string().optional() }));
     const { userId } = c.get('auth');
     const api = apiFor(c.env, userId, 'agent:chat');
+    // An existing conversation is read alongside the context; a new one is only created once the model has
+    // answered, so a failed turn never leaves an empty "In progress" chat behind.
+    const [conv, context] = await Promise.all([
+      b.conversation_id ? api(`/v1/conversations/${b.conversation_id}`) as Promise<{ channel: string; messages: { role: string; content: string }[] }> : undefined,
+      api('/v1/context'),
+    ]);
+    if (conv && conv.channel !== 'chat' && conv.channel !== 'whatsapp') throw fail(400, 'Not a chat conversation');
+    const history = (conv?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
+      .map((m) => ({ role: m.role, content: m.content }));
+    const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api)
+      .catch((e) => {
+        if (e instanceof HTTPException) throw e;
+        console.error('chat turn failed', e);
+        throw new HTTPException(502, { message: "Banana couldn't answer just now. Please try again in a moment." });
+      });
     const convId = b.conversation_id
       ?? ((await api('/v1/conversations', { method: 'POST', json: { channel: 'chat' } })) as { id: string }).id;
-    const conv = (await api(`/v1/conversations/${convId}`)) as { channel: string; messages: { role: string; content: string }[] };
-    if (conv.channel !== 'chat' && conv.channel !== 'whatsapp') throw fail(400, 'Not a chat conversation');
-    const history = conv.messages.filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
-      .map((m) => ({ role: m.role, content: m.content }));
-    const context = await api('/v1/context');
-    const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api);
     await api(`/v1/conversations/${convId}/messages`, {
       method: 'POST',
       json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text, ...reviewMeta(reply) }],
