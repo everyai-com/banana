@@ -11,6 +11,16 @@ import { useVoice } from '../voice/VoiceProvider';
 // Dev only: sample theses for screenshots until the engine is deployed (tree-shaken from production builds).
 const fixture = import.meta.env.DEV && typeof localStorage !== 'undefined' && localStorage.getItem('banana.fixture') === '1' ? () => import('../thesis.fixture') : null;
 
+/* Theses arriving over the stream, by the id shown on screen: the draft first, then the summary, then the final version. */
+const live = new Map<string, T>();
+const subs = new Set<() => void>();
+const put = (id: string, t: T) => { live.set(id, t); subs.forEach((f) => f()); };
+function useLive(id: string) {
+  const [, tick] = useState(0);
+  useEffect(() => { const f = () => tick((x) => x + 1); subs.add(f); return () => { subs.delete(f); }; }, []);
+  return live.get(id);
+}
+
 /** Research: a thesis per stock or fund. Bull and bear side by side, red flags first, every number footnoted to its source. */
 export function Thesis({ id }: { id?: string }) {
   return id ? <Detail id={decodeURIComponent(id)} /> : <Index />;
@@ -24,17 +34,33 @@ function Index() {
   const { data: hs } = useLoad(Api.holdings);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState<string>();
+  const [stage, setStage] = useState<string>();
   const [err, setErr] = useState('');
   const picks = (hs ?? []).filter((h) => ['equity', 'mutual_fund', 'etf'].includes(h.asset_type)).slice(0, 6);
 
   async function run(query: string, kind?: T['kind']) {
     if (!query.trim()) return;
-    haptic.tap(); setBusy(query); setErr('');
-    try { const t = fixture ? (await fixture()).THESIS : await ThesisApi.create(query.trim(), kind); haptic.success(); go(`thesis/${t.id}`); }
-    catch (e) { haptic.error(); setErr((e as Error).message === 'Not Found' ? 'Research is switching on soon. Try again in a bit.' : (e as Error).message); setBusy(undefined); }
+    haptic.tap(); setBusy(query); setErr(''); setStage(undefined);
+    if (fixture) { const t = (await fixture()).THESIS; put(t.id, t); go(`thesis/${t.id}`); return; }
+    // Show the draft the moment it lands (about a second), then let the stream fill in the summary and the final version.
+    let shown = '', summary = '';
+    try {
+      await ThesisApi.stream(query.trim(), (e) => {
+        if (e.type === 'status') setStage(e.stage);
+        if (e.type === 'draft' || e.type === 'thesis') {
+          const t = summary && e.type === 'draft' ? { ...e.thesis, summary } : e.thesis;
+          if (!shown) { shown = t.id; haptic.success(); go(`thesis/${encodeURIComponent(t.id)}`); }
+          put(shown, t);
+        }
+        if (e.type === 'summary' && shown) { summary = summary ? `${summary} ${e.text}` : e.text; const cur = live.get(shown); if (cur && cur.stage !== 'final') put(shown, { ...cur, summary }); }
+      }, { kind });
+    } catch (e) {
+      if (shown) return; // the draft is on screen; the detail view re-fetches the rest
+      haptic.error(); setErr((e as Error).message === 'Not Found' ? 'Research is switching on soon. Try again in a bit.' : (e as Error).message); setBusy(undefined);
+    }
   }
 
-  if (busy) return <Generating query={busy} />;
+  if (busy) return <Generating query={busy} stage={stage} />;
   return (
     <div className="space-y-7">
       <PageHead eyebrow={<span className="eyebrow text-pop inline-flex items-center gap-1"><Sparkles size={12} />Research</span>} title="Do your own research, faster"
@@ -80,10 +106,10 @@ function ListCard({ t }: { t: ThesisListItem }) {
   );
 }
 
-const STEPS = ['Pulling the latest numbers', 'Writing the bull case', 'Writing the bear case', 'Checking for red flags', 'Seeing how it fits you', 'Verifying every number'];
-function Generating({ query }: { query: string }) {
-  const [i, setI] = useState(0);
-  useEffect(() => { const id = setInterval(() => setI((x) => Math.min(STEPS.length - 1, x + 1)), 2600); return () => clearInterval(id); }, []);
+const STEPS = ['Finding it', 'Pulling the numbers and sources', 'Writing the bull and bear case', 'Checking every claim'];
+const STAGE_STEP: Record<string, number> = { resolving: 0, sources: 1, writing: 2, reviewing: 3 };
+function Generating({ query, stage }: { query: string; stage?: string }) {
+  const i = stage ? STAGE_STEP[stage] ?? 0 : 0;
   return (
     <div className="min-h-[70dvh] grid place-items-center text-center animate-fade" aria-live="polite" aria-busy>
       <div>
@@ -94,7 +120,7 @@ function Generating({ query }: { query: string }) {
           {STEPS.map((s, k) => <li key={s} className={cx('flex items-center gap-2 transition-opacity duration-500', k > i ? 'opacity-25' : 'opacity-100')}>
             <span className={cx('h-4 w-4 rounded-full grid place-items-center text-[10px]', k < i ? 'bg-gain text-white' : k === i ? 'bg-banana animate-pulse' : 'bg-sunken')}>{k < i ? '✓' : ''}</span>{s}</li>)}
         </ol>
-        <p className="text-xs text-ink-3 mt-6">Takes 5 to 20 seconds the first time.</p>
+        <p className="text-xs text-ink-3 mt-6">The first look lands in a few seconds; the checked version follows.</p>
       </div>
     </div>
   );
@@ -118,6 +144,7 @@ function WhyIHold({ data, onSaved }: { data: HoldingThesis[]; onSaved: () => voi
               <div className="min-w-0 flex-1"><p className="font-semibold text-sm truncate">{h.name}</p>
                 <p className="text-xs text-ink-3 truncate">{h.reason ? `“${h.reason}”` : `${h.weight_pct.toFixed(1)}% of your money`}</p></div>
               <span className={cx('text-2xs font-bold rounded-full px-2.5 h-6 grid place-items-center whitespace-nowrap', tone)}>{label}</span>
+              {h.reason && h.review_due && <Button variant="outline" className="h-8 px-3" onClick={async () => { await ThesisApi.reviewed(h.holding_id).catch(() => {}); haptic.success(); onSaved(); }}>Still holds</Button>}
               <Button variant="ghost" className="h-8 px-3" onClick={() => { setEdit(h.holding_id); setText(h.reason ?? ''); }}>{h.reason ? 'Edit' : 'Add'}</Button>
             </div>
             {h.drift.signals.length > 0 && <ul className="mt-2 space-y-1">{h.drift.signals.map((s, i) => <li key={i} className="text-xs text-ink-2 flex gap-1.5"><Info size={12} className="mt-0.5 shrink-0" />{s.text}</li>)}</ul>}
@@ -125,7 +152,8 @@ function WhyIHold({ data, onSaved }: { data: HoldingThesis[]; onSaved: () => voi
               <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); await ThesisApi.why(h.holding_id, text.trim()).catch(() => {}); haptic.success(); setEdit(undefined); onSaved(); }}>
                 <input autoFocus value={text} onChange={(e) => setText(e.target.value)} maxLength={280} placeholder="e.g. India's banking leader, holding for 10 years"
                   className="flex-1 min-w-0 h-11 rounded-full border border-line-strong bg-card px-4 text-sm outline-none focus:border-ink" />
-                <Button disabled={!text.trim()} className="rounded-full">Save</Button>
+                <Button disabled={text.trim().length < 3} className="rounded-full">Save</Button>
+                {h.reason && <Button type="button" variant="danger" className="rounded-full" onClick={async () => { await ThesisApi.forgetWhy(h.holding_id).catch(() => {}); setEdit(undefined); onSaved(); }}>Remove</Button>}
               </form>
             )}
           </li>);
@@ -138,8 +166,17 @@ function WhyIHold({ data, onSaved }: { data: HoldingThesis[]; onSaved: () => voi
 
 function Detail({ id }: { id: string }) {
   const v = useVoice();
-  const { data: t, error } = useLoad(() => fixture ? fixture().then((m) => m.THESIS) : ThesisApi.get(id), [id]);
+  const streamed = useLive(id);
+  const [n, setN] = useState(0);
+  const { data: fetched, error } = useLoad(() => fixture ? fixture().then((m) => m.THESIS) : streamed && n === 0 ? Promise.resolve(streamed) : ThesisApi.get(id), [id, n]);
+  const t = streamed && (!fetched || rank(streamed) >= rank(fetched)) ? streamed : fetched;
+  // A thesis saved by a call or chat may still be under review: look again until it's final.
+  useEffect(() => {
+    if (!t || t.stage === 'final' || n > 6) return;
+    const tm = setTimeout(() => setN((x) => x + 1), 4000); return () => clearTimeout(tm);
+  }, [t?.stage, n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [fact, setFact] = useState<Fact | null>(null);
+  const [allSources, setAllSources] = useState(false);
   const facts = useMemo(() => Object.fromEntries((t?.facts ?? []).map((f) => [f.id, f])), [t]);
   const Fn = ({ ids }: { ids: string[] }) => <>{ids.map((f) => facts[f] && (
     <button key={f} onClick={() => { haptic.tap(); setFact(facts[f]); }} aria-label={`Source ${f}: ${facts[f].label}`}
@@ -149,7 +186,7 @@ function Detail({ id }: { id: string }) {
   if (error) return <div className="space-y-4"><Back /><Card><Empty icon={<Info />} title="Couldn't open this research" sub={error} /></Card></div>;
   if (!t) return <div className="space-y-4"><Back /><Skeleton className="h-40" /><div className="grid grid-cols-2 gap-3"><Skeleton className="h-56" /><Skeleton className="h-56" /></div></div>;
   const where = [t.kind, t.instrument.exchange ?? t.instrument.category].filter(Boolean).join(' · ');
-  const sc = t.scenarios.items, lo = Math.min(...sc.map((s) => s.return_pct), 0), hi = Math.max(...sc.map((s) => s.return_pct), 0);
+  const sc = t.scenarios?.items ?? [], lo = Math.min(...sc.map((s) => s.return_pct), 0), hi = Math.max(...sc.map((s) => s.return_pct), 0);
   const pos = (x: number) => `${((x - lo) / (hi - lo || 1)) * 100}%`;
 
   return (
@@ -162,8 +199,10 @@ function Detail({ id }: { id: string }) {
         <div className="flex flex-wrap gap-1.5 mt-3.5">
           {t.fit.holds_already && <Tag>You hold {t.fit.weight_pct != null ? `${t.fit.weight_pct.toFixed(1)}%` : 'it'}</Tag>}
           {t.instrument.sector && <Tag>{t.instrument.sector}</Tag>}
-          <Tag muted>Updated {day(t.updated_at)}</Tag>
-          <Tag muted>{t.verification.checked} numbers checked</Tag>
+          {t.price_data_as_of && <Tag muted>Valuations and returns as of {day(t.price_data_as_of)}</Tag>}
+          {t.stage === 'final'
+            ? <Tag muted>✓ {t.verification.checked} claims checked against sources</Tag>
+            : <span className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-pop-soft text-pop text-xs font-bold"><span className="h-1.5 w-1.5 rounded-full bg-pop animate-[pulse_1.2s_ease-in-out_infinite]" />Checking every claim…</span>}
         </div>
       </header>
 
@@ -192,7 +231,7 @@ function Detail({ id }: { id: string }) {
             <div key={s.label} className={cx(i === 1 && 'text-center', i === 2 && 'text-right')}>
               <p className={cx('figure text-xl', s.return_pct >= 0 ? 'text-gain' : 'text-loss')}>{s.return_pct >= 0 ? '+' : '−'}{Math.abs(s.return_pct).toFixed(0)}%</p>
               <p className="text-xs text-ink-3">{s.label}</p></div>))}</div>
-          <p className="text-xs text-ink-3 mt-3">{t.scenarios.basis}. {t.scenarios.note}</p>
+          <p className="text-xs text-ink-3 mt-3">{t.scenarios?.basis}. {t.scenarios?.note}</p>
         </Card>
       )}
 
@@ -220,11 +259,21 @@ function Detail({ id }: { id: string }) {
       )}
 
       <section className="animate-rise">
-        <h2 className="display text-xl mb-3">Sources</h2>
-        <ol className="space-y-1.5 text-sm">{t.facts.map((f) => (
+        <h2 className="display text-xl mb-3">Sources <span className="text-ink-3 text-base font-sans font-semibold">{t.facts.filter((f) => !f.quote_only).length}</span></h2>
+        <ol className="space-y-1.5 text-sm">{t.facts.filter((f) => !f.quote_only).slice(0, allSources ? undefined : 6).map((f) => (
           <li key={f.id}><a href={f.source.url} target="_blank" rel="noreferrer" className="press flex items-baseline gap-3 rounded-xl px-3 py-2 -mx-3 hover:bg-sunken">
             <span className="text-2xs font-bold text-ink-3 w-7 shrink-0">{f.id}</span><span className="flex-1 min-w-0"><span className="font-medium">{f.label}: </span><span className="num">{f.display}</span>
               <span className="block text-xs text-ink-3">{f.source.name}{f.as_of ? ` · as of ${day(f.as_of)}` : ''}</span></span><ExternalLink size={13} className="text-ink-3 shrink-0" /></a></li>))}</ol>
+        {!allSources && t.facts.filter((f) => !f.quote_only).length > 6 && (
+          <button onClick={() => setAllSources(true)} className="press mt-2 h-10 px-4 rounded-full bg-sunken text-sm font-bold">Show all {t.facts.filter((f) => !f.quote_only).length} sources</button>
+        )}
+        {t.facts.some((f) => f.quote_only) && (
+          <div className="mt-4 rounded-2xl bg-sunken p-4">
+            <p className="eyebrow text-ink-3">Today's quote · not part of the view</p>
+            <ul className="mt-2 space-y-1 text-sm">{t.facts.filter((f) => f.quote_only).map((f) => (
+              <li key={f.id} className="flex justify-between gap-3"><span className="text-ink-2">{f.label}</span><span className="num font-semibold">{f.display}<span className="text-ink-3 font-normal text-xs"> · {f.source.name}{f.as_of ? `, ${day(f.as_of)}` : ''}</span></span></li>))}</ul>
+          </div>
+        )}
       </section>
 
       <div className="rounded-2xl bg-sunken p-4 text-xs text-ink-2 space-y-1.5"><p className="font-semibold text-ink">{t.legal_note}</p><p>{t.disclaimer}</p></div>
@@ -274,3 +323,6 @@ function FactSheet({ f, onClose }: { f: Fact; onClose: () => void }) {
     </div>
   );
 }
+
+/** Which version is further along, so a late fetch never replaces a newer streamed one. */
+const rank = (t: T) => ({ data: 0, draft: 1, final: 2 })[t.stage ?? 'final'];

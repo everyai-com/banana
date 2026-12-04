@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bell, Blocks, Download, Lightbulb, MessageCircle, Share, Shield, Sparkles } from 'lucide-react';
-import { Api, inr, when, type Me, type VaultItem } from '../api';
+import { Api, canResearch, inr, when, type Me, type VaultItem } from '../api';
 import { useInstall } from '../InstallPrompt';
 import { ThemeSwitch } from '../ThemeSwitch';
 import { Button, Card, CardHead, Empty, ErrorNote, Field, Pill, Skeleton, Toggle, useLoad } from '../ui';
@@ -33,7 +33,7 @@ export function Settings({ me, onLogout }: { me: Me; onLogout: () => void }) {
         <Button variant="outline" className="rounded-full" onClick={onLogout}>Sign out</Button>
       </header>
       <nav className="lg:hidden grid grid-cols-2 gap-2 mb-5 stagger">
-        {[['#/calls', <MessageCircle size={18} />, 'Calls & chats'], ['#/alerts', <Bell size={18} />, 'Alerts'], ['#/thesis', <Lightbulb size={18} />, 'Research'], ['#/apps', <Blocks size={18} />, 'Connected apps'],
+        {[['#/calls', <MessageCircle size={18} />, 'Calls & chats'], ['#/alerts', <Bell size={18} />, 'Alerts'], ...(canResearch(me) ? [['#/thesis', <Lightbulb size={18} />, 'Research']] : []), ['#/apps', <Blocks size={18} />, 'Connected apps'],
           ...(me.role === 'admin' ? [['#/admin', <Shield size={18} />, 'Admin']] : []), ['#/wrapped', <Sparkles size={18} />, 'Wrapped']].map(([href, icon, label]) => (
           <a key={href as string} href={href as string} className="press lift rounded-2xl border border-line bg-card h-14 px-4 flex items-center gap-2.5 text-sm font-semibold">{icon}{label}</a>))}
       </nav>

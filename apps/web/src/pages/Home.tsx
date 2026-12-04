@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight, Sparkles } from 'lucide-react';
-import { Api, Insights, compactInr, convTitle, rsc, when, type Briefing, type GoalFull, type TaxView, type Xray, type Alert, type Me, type Summary } from '../api';
+import { Api, Insights, canResearch, compactInr, convTitle, rsc, when, type Briefing, type GoalFull, type TaxView, type Xray, type Alert, type Me, type Summary } from '../api';
 import { NudgeCard } from '../nudges/NudgeCard';
 import { BadgeRow, StreakChip, badges, useStreak } from '../fun';
 import { haptic } from '../haptics';
@@ -25,7 +25,7 @@ export function Home({ me, nudgeId }: { me: Me; nudgeId?: string }) {
   const hour = new Date().getHours();
   const greet = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 17 ? 'Hey' : 'Good evening';
   const empty = hs && hs.length === 0 && goals && goals.length === 0;
-  const feed = buildFeed({ s, brief, xray, tax, goals, alerts });
+  const feed = buildFeed({ s, brief, xray, tax, goals, alerts, research: canResearch(me) });
   const wins = badges({
     calls: (convs ?? []).filter((c) => c.channel === 'voice').length, chats: (convs ?? []).filter((c) => c.channel === 'chat').length,
     goals: goals?.length ?? 0, holdings: hs?.length ?? 0, streak: streak.run,
@@ -160,7 +160,7 @@ function WrappedTeaser({ ready }: { ready: boolean }) {
 
 type Feed = { id: string; tone: 'win' | 'warn' | 'pop' | 'neutral' | 'loss'; eyebrow: string; title: string; body: string; ask?: string; href?: string; cta?: string };
 
-function buildFeed({ s, brief, xray, tax, goals, alerts }: { s?: Summary; brief?: Briefing; xray?: Xray; tax?: TaxView; goals?: GoalFull[]; alerts?: Alert[] }): Feed[] {
+function buildFeed({ s, brief, xray, tax, goals, alerts, research }: { s?: Summary; brief?: Briefing; xray?: Xray; tax?: TaxView; goals?: GoalFull[]; alerts?: Alert[]; research: boolean }): Feed[] {
   const out: Feed[] = [];
   if (brief && brief.value_rupees > 0) {
     const up = brief.day_change_rupees >= 0, top = (up ? brief.top_gainers : brief.top_losers)[0];
@@ -180,7 +180,7 @@ function buildFeed({ s, brief, xray, tax, goals, alerts }: { s?: Summary; brief?
       body: `${short(pair.a)} and ${short(pair.b)} hold a lot of the same stocks. You may be paying twice for one bet.`, ask: `${pair.a} aur ${pair.b} mein overlap kyun hai, aur isse kya farak padta hai?`, cta: 'Ask why it matters' });
     const c = xray.concentration;
     if (c.top_holding && c.top_holding.weight_pct >= 15) out.push({ id: 'conc', tone: 'neutral', eyebrow: 'Concentration', title: `${short(c.top_holding.name)} is ${Math.round(c.top_holding.weight_pct)}% of your money`,
-      body: 'One holding doing a lot of heavy lifting. Fine if it is on purpose.', href: '#/thesis', cta: 'Research it' });
+      body: 'One holding doing a lot of heavy lifting. Fine if it is on purpose.', ...(research ? { href: '#/thesis', cta: 'Research it' } : { ask: `${c.top_holding.name} mere portfolio ka ${Math.round(c.top_holding.weight_pct)}% hai. Kya yeh zyada hai?`, cta: 'Ask if that is too much' }) });
   }
   if (tax && tax.harvesting.gains.room_rupees > 1000) out.push({ id: 'ltcg', tone: 'win', eyebrow: `Tax · FY ${tax.financial_year}`,
     title: `${rsc(tax.harvesting.gains.room_rupees)} of gains you can book tax-free`, body: `You've used ${rsc(tax.ltcg_exemption.used_rupees)} of the ${rsc(tax.ltcg_exemption.limit_rupees)} long-term gains exemption this year.`,

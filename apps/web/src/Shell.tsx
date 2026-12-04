@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Bell, Blocks, Home as HomeIcon, Lightbulb, LineChart, MessageCircle, Shield, Target, User } from 'lucide-react';
-import type { Me } from './api';
+import { canResearch, type Me } from './api';
 import { useRoute } from './App';
 import { cx, SkLine, Skeleton } from './ui';
 import { CallButton } from './CallButton';
@@ -49,9 +49,11 @@ const FULL = ['hello', 'wrapped'];
 function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [route, ...rest] = useRoute();
   const page = !route || route === 'login' || route === 'signup' ? 'home' : route;
-  const nav = me.role === 'admin' ? [...NAV, { id: 'admin', label: 'Admin', short: 'Admin', Icon: Shield }] : NAV;
+  const research = canResearch(me);
+  const base = research ? NAV : NAV.filter((n) => n.id !== 'thesis');
+  const nav = me.role === 'admin' ? [...base, { id: 'admin', label: 'Admin', short: 'Admin', Icon: Shield }] : base;
   const body: Record<string, ReactNode> = {
-    home: <Home me={me} />, nudge: <Home me={me} nudgeId={rest[0]} />, overview: <Overview me={me} />, thesis: <Thesis id={rest[0]} />, goals: <Goals />, calls: <Calls id={rest[0]} />, alerts: <Alerts />, apps: <Apps />,
+    home: <Home me={me} />, nudge: <Home me={me} nudgeId={rest[0]} />, overview: <Overview me={me} />, thesis: research ? <Thesis id={rest[0]} /> : <Home me={me} />, goals: <Goals />, calls: <Calls id={rest[0]} />, alerts: <Alerts />, apps: <Apps />,
     settings: <Settings me={me} onLogout={onLogout} />, admin: me.role === 'admin' ? <Admin tab={rest[0]} id={rest[1]} /> : null,
     hello: <Onboarding me={me} />, wrapped: <Wrapped me={me} />,
   };
@@ -85,7 +87,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
       <header className="lg:hidden sticky top-0 z-20 flex items-center justify-between bg-paper/80 backdrop-blur-xl backdrop-saturate-150 px-4 h-14 pt-[env(safe-area-inset-top)] box-content">
         <a href="#/home" className="flex items-center gap-2"><Logo size={30} /><span className="display text-lg">banana</span></a>
         <div className="flex items-center gap-1">
-          <a href="#/thesis" aria-label="Research" className="press grid place-items-center h-10 w-10 rounded-full text-ink-2 hover:bg-sunken"><Lightbulb size={19} /></a>
+          {research && <a href="#/thesis" aria-label="Research" className="press grid place-items-center h-10 w-10 rounded-full text-ink-2 hover:bg-sunken"><Lightbulb size={19} /></a>}
           <a href="#/calls" aria-label="Calls and chats" className="press grid place-items-center h-10 w-10 rounded-full text-ink-2 hover:bg-sunken"><MessageCircle size={19} /></a>
           <a href="#/alerts" aria-label="Alerts" className="press grid place-items-center h-10 w-10 rounded-full text-ink-2 hover:bg-sunken"><Bell size={19} /></a>
         </div>
