@@ -115,6 +115,29 @@ export const TOOLS: ToolDef[] = [
     }),
   },
   {
+    name: 'add_holding',
+    description: 'Add a holding the user tells you about (shares, mutual fund units, FD, PPF, gold…). Read it back and get an explicit yes first, then call with confirmed=true.',
+    action: true,
+    params: {
+      name: { type: 'string', description: 'e.g. "Infosys" or "Parag Parikh Flexi Cap Fund"', required: true },
+      asset_type: { type: 'string', description: 'equity | mutual_fund | etf | bond | fd | gold | ppf | epf | nps | crypto | cash | other', required: true },
+      symbol: { type: 'string', description: 'NSE/BSE ticker for shares (e.g. INFY), or AMFI scheme code for a fund, if known' },
+      quantity: { type: 'number', description: 'Shares or units; 1 for an FD, PPF or cash amount', required: true },
+      avg_cost_rupees: { type: 'number', description: 'Average buy price per share/unit in rupees (for an FD or PPF: the amount invested)', required: true },
+      confirmed: { type: 'boolean', description: 'true only after the user said yes to saving this', required: true },
+    },
+    run: async (a, api) => {
+      const r = (await api('/v1/holdings', {
+        method: 'POST',
+        json: {
+          name: a.name, asset_type: a.asset_type, symbol: a.symbol || undefined, quantity: Number(a.quantity),
+          avg_cost_paise: Math.round(Number(a.avg_cost_rupees) * 100),
+        },
+      })) as any;
+      return { added: true, name: r.name, quantity: r.quantity, avg_cost_rupees: rupees(r.avg_cost_paise) };
+    },
+  },
+  {
     name: 'save_memory',
     description: 'Remember a durable fact about the user (goal, preference, life event, risk comfort). Tell the user what you will remember and get a yes first, then call with confirmed=true.',
     action: true,
