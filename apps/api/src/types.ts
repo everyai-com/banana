@@ -10,6 +10,8 @@ export interface Env {
   CHAT_API_KEY?: string;   // Anthropic API key, for /v1/chat
   /** Effort for chat turns: low (default) | medium | high. Lower is faster and cheaper. */
   CHAT_EFFORT?: string;
+  /** "off" turns off the chat model's thinking (faster first word). */
+  CHAT_THINKING?: string;
   CHAT_API_URL?: string;   // default https://api.anthropic.com
   CHAT_MODEL?: string;
   /** WhatsApp Cloud API */

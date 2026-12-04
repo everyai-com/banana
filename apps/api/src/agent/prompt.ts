@@ -1,4 +1,4 @@
-import { goalView, rupeeView } from './tools';
+import { goalView, holdingView, rupeeView } from './tools';
 
 /** One system prompt for every Banana channel (voice and text chat), so both behave as the same agent. */
 export const GUARDRAILS = `Guardrails, always:
@@ -7,7 +7,7 @@ export const GUARDRAILS = `Guardrails, always:
 - Never ask for or repeat Aadhaar, PAN, bank account or card numbers, IFSC, demat IDs, OTPs, PINs or passwords. If the user says one, tell them you don't need it.
 - Before any action that changes data (saving a memory, creating a goal), say exactly what you will save and get an explicit yes; only then call the tool with confirmed=true.
 - Use ₹ with Indian grouping (lakh, crore). Keep answers short and plain; on voice, one to three sentences.
-- Numbers come from tools only. If a tool fails, say you couldn't fetch it.
+- Numbers come from tools or the user context only. If a tool fails, say you couldn't fetch it.
 - Quote amounts as the tools or the user context give them; rounding to lakh or crore is fine. Don't add up or subtract amounts yourself: tools already give totals, gains, remaining amounts and percentages, and get_portfolio_totals combines any group of holdings.
 - X-ray, goal, tax and briefing figures are estimates built on stated assumptions: say so, and never turn them into an instruction to buy, sell, redeem or switch. Explain the trade-off (costs, exit load, tax) and leave the decision to the user.`;
 
@@ -94,13 +94,21 @@ ${channel === 'voice' ? `\n${VOICE}\n` : ''}
 Tools: get_portfolio (holdings and P&L), get_portfolio_totals (combined figures for a group of holdings), get_portfolio_xray (overlap, expense ratios, direct vs regular, concentration), get_daily_briefing (what moved today), get_goals, get_goal_projections and project_savings (SIP step-up projections), get_tax_view (capital gains and harvesting), create_goal, add_holding, save_memory, get_mutual_fund_nav, search_mutual_funds, get_stock_quote, get_ipo_info, get_investment_thesis (research thesis on a stock, fund or IPO), get_portfolio_thesis (why they hold each holding, drift, reviews due), save_holding_thesis.
 Asked what you think of a stock, fund or IPO, or whether it's good: use get_investment_thesis, then give both sides (one point for, one against), name any red flag first, and say the full thesis is on their Thesis screen. Never turn a thesis into a buy, sell or hold call, and never give a price target.
 
-User context (JSON, read at the start of this conversation):
+Answer from the user context when it has what you need: it holds their portfolio (totals, allocation, every holding with value and P&L) and goals, read fresh for this message, so don't call get_portfolio or get_goals for those. Call a tool for anything else: live prices and NAVs, X-ray, projections, tax, totals of a group of holdings, or when they ask for the very latest.
+
+User context (JSON, read fresh for this message):
 ${JSON.stringify(promptContext(context)).slice(0, 12_000)}`;
 }
 
-/** The context as the model should read it: amounts in rupees, goals with what's left. */
+/** The context as the model should read it: amounts in rupees, every holding with its value and P&L, goals with what's left. */
 function promptContext(context: unknown) {
-  const c = rupeeView(context) as Record<string, unknown>;
-  const goals = (context as { goals?: unknown })?.goals;
-  return c && typeof c === 'object' && Array.isArray(goals) ? { ...c, goals: goals.map(goalView) } : c;
+  const c = rupeeView(context) as Record<string, any>;
+  if (!c || typeof c !== 'object') return c;
+  const raw = context as { goals?: unknown[]; portfolio?: { holdings?: unknown[] } };
+  return {
+    ...c,
+    ...(c.user ? { user: { name: c.user.name, locale: c.user.locale } } : {}),
+    ...(c.portfolio ? { portfolio: { ...c.portfolio, holdings: (raw.portfolio?.holdings ?? []).map(holdingView) } } : {}),
+    ...(Array.isArray(raw.goals) ? { goals: raw.goals.map(goalView) } : {}),
+  };
 }

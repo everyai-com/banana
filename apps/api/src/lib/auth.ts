@@ -20,8 +20,11 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
     const actor = (c.req.header('X-Actor') ?? 'service') as Actor;
     if (!userId) throw fail(400, 'X-User-Id required');
     if (!AGENT_ACTORS.includes(actor)) throw fail(400, 'Bad X-Actor');
-    const exists = await c.env.DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(userId).first();
-    if (!exists) throw fail(404, 'User not found');
+    // An in-process agent call for a user its own request already authenticated skips the lookup (one less round trip).
+    if (c.req.header('X-User-Verified') !== '1') {
+      const exists = await c.env.DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(userId).first();
+      if (!exists) throw fail(404, 'User not found');
+    }
     c.set('auth', { userId, actor });
     return next();
   }

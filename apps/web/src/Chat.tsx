@@ -67,6 +67,7 @@ export function Chat({ id, messages = [], onConversation, suggestions = SUGGESTI
       const done = await streamChat(msg, id, (e) => {
         if (e.type === 'text') update(key, (t) => ({ ...t, content: t.content + e.delta }));
         else if (e.type === 'reset') update(key, (t) => ({ ...t, content: '' }));
+        else if (e.type === 'reply') update(key, (t) => ({ ...t, content: e.reply, citations: e.citations, live: false }));
         else update(key, (t) => {
           const tools = [...(t.tools ?? [])];
           const i = tools.findIndex((x) => x.name === e.name && x.status === 'running');
