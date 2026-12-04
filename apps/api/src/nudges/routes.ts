@@ -67,7 +67,7 @@ export const nudges = new Hono<AppEnv>()
     const { userId, actor } = c.get('auth');
     const me = await c.env.DB.prepare('SELECT role FROM users WHERE id = ?').bind(userId).first<{ role: string }>();
     if (actor !== 'user' || me?.role !== 'admin') throw fail(403, 'Admins only');
-    const b = await body(c, z.object({ phase: z.enum(['morning', 'close']), user_id: z.string().optional() }));
+    const b = await body(c, z.object({ phase: z.enum(['morning', 'market', 'close']), user_id: z.string().optional() }));
     const now = new Date();
     const out = b.user_id ? await nudgeUser(c.env, b.user_id, now, b.phase) : await runNudges(c.env, now, b.phase);
     await audit(c, 'nudge.run', undefined, { phase: b.phase, user_id: b.user_id ?? null });
