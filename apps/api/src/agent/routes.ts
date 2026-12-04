@@ -64,30 +64,57 @@ function ultravoxTools(baseUrl: string, token: string) {
   }));
 }
 
+/** Inworld's Hindi voice: natural in Hindi, Hinglish and Indian English. Override with ULTRAVOX_VOICE. */
+const DEFAULT_VOICE = 'Shreya';
+
+const callSummary = (call: any): string | undefined => (call.summary || call.shortSummary || undefined)?.slice(0, 5000);
+const callSeconds = (call: any): number | undefined =>
+  call.joined && call.ended ? Math.max(0, Math.round((Date.parse(call.ended) - Date.parse(call.joined)) / 1000)) : undefined;
+
+/** Polls Ultravox for a just-ended call's summary and length (ready a few seconds after hang-up), for up to a minute. */
+async function backfillCall(env: Env, convId: string, callId: string) {
+  for (let i = 0; i < 12; i++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const call = await ultravox(env, `/calls/${callId}`).catch(() => null);
+    if (!call) continue;
+    const summary = callSummary(call), dur = callSeconds(call);
+    if (summary || dur !== undefined)
+      await env.DB.prepare('UPDATE conversations SET summary = COALESCE(summary, ?), duration_sec = COALESCE(duration_sec, ?) WHERE id = ?')
+        .bind(summary ?? null, dur ?? null, convId).run();
+    if (summary && dur !== undefined) return;
+  }
+}
+
 const ROLE: Record<string, 'user' | 'assistant' | 'tool'> = {
   MESSAGE_ROLE_USER: 'user', MESSAGE_ROLE_AGENT: 'assistant', MESSAGE_ROLE_TOOL_CALL: 'tool', MESSAGE_ROLE_TOOL_RESULT: 'tool',
 };
 
 /** Signed-in routes (mounted under /v1, behind requireAuth). */
 export const agent = new Hono<AppEnv>()
-  // Start an Ultravox WebRTC call: returns joinUrl for the browser's ultravox-client.
+  // Start an Ultravox call: WebRTC for the browser's ultravox-client (joinUrl), or {mode:'text'} for a text-only
+  // server WebSocket on the same agent (live evals and tests talk to the real voice agent this way).
   .post('/voice/calls', async (c) => {
+    const b = await body(c, z.object({ mode: z.enum(['voice', 'text']).default('voice') }).partial());
     const { userId } = c.get('auth');
     const api = apiFor(c.env, userId, 'agent:voice');
-    const context = await api('/v1/context');
+    const context = (await api('/v1/context')) as { user?: { name?: string } };
     const conv = (await api('/v1/conversations', { method: 'POST', json: { channel: 'voice' } })) as { id: string };
     const base = c.env.PUBLIC_API_URL || new URL(c.req.url).origin;
+    const first = context.user?.name?.split(' ')[0];
     const call = await ultravox(c.env, '/calls', {
       method: 'POST',
       body: JSON.stringify({
         systemPrompt: systemPrompt(context, 'voice'),
-        model: c.env.ULTRAVOX_MODEL || 'fixie-ai/ultravox',
-        voice: c.env.ULTRAVOX_VOICE || undefined,
-        languageHint: 'en-IN',
-        firstSpeakerSettings: { agent: { text: 'Hi, this is Banana. What would you like to understand about your money today?' } },
+        model: c.env.ULTRAVOX_MODEL || undefined, // Ultravox's current default (ultravox-v0.7)
+        voice: c.env.ULTRAVOX_VOICE || DEFAULT_VOICE,
+        firstSpeakerSettings: { agent: { text: `Hi${first ? ` ${first}` : ''}! Banana here. What's on your mind about money today?` } },
+        // Barge-in stays on, but a cough, a "hmm" or the speaker's own echo shouldn't cut Banana off mid-sentence.
+        vadSettings: { minimumInterruptionDuration: '0.35s', turnEndpointDelay: '0.45s' },
         maxDuration: '1800s',
         recordingEnabled: false,
-        medium: { webRtc: {} },
+        ...(b.mode === 'text'
+          ? { medium: { serverWebSocket: { inputSampleRate: 16000, outputSampleRate: 16000 } }, initialOutputMedium: 'MESSAGE_MEDIUM_TEXT' }
+          : { medium: { webRtc: {} } }),
         metadata: { banana_conversation_id: conv.id },
         selectedTools: ultravoxTools(base, await signToolToken(c.env.SERVICE_TOKEN, userId, conv.id)),
       }),
@@ -95,7 +122,8 @@ export const agent = new Hono<AppEnv>()
     await c.env.DB.prepare('UPDATE conversations SET external_id = ? WHERE id = ?').bind(call.callId, conv.id).run();
     return c.json({ conversation_id: conv.id, call_id: call.callId, join_url: call.joinUrl }, 201);
   })
-  // After hang-up: pull the transcript and summary from Ultravox and close the conversation.
+  // After hang-up: pull the transcript and summary from Ultravox and close the conversation. Ultravox writes the
+  // summary (and the end time) a few seconds after the call ends, so a missing one is filled in afterwards.
   .post('/voice/calls/:id/end', async (c) => {
     const { userId } = c.get('auth');
     const conv = await c.env.DB.prepare('SELECT id, external_id, status FROM conversations WHERE id = ? AND user_id = ? AND channel = ?')
@@ -108,13 +136,11 @@ export const agent = new Hono<AppEnv>()
       ultravox(c.env, `/calls/${conv.external_id}/messages?pageSize=500`),
     ]);
     const items = ((msgs.results ?? []) as any[])
-      .filter((m) => ROLE[m.role] && (m.text || m.toolName))
-      .map((m) => ({ role: ROLE[m.role], content: String(m.text ?? ''), tool_name: m.toolName || undefined }));
+      .filter((m) => ROLE[m.role] && (String(m.text ?? '').trim() || m.toolName))
+      .map((m) => ({ role: ROLE[m.role], content: String(m.text ?? '').trim(), tool_name: m.toolName || undefined }));
     if (items.length) await api(`/v1/conversations/${conv.id}/messages`, { method: 'POST', json: items });
-    const dur = call.joined && call.ended ? Math.max(0, Math.round((Date.parse(call.ended) - Date.parse(call.joined)) / 1000)) : undefined;
-    await api(`/v1/conversations/${conv.id}/end`, {
-      method: 'POST', json: { summary: (call.summary || call.shortSummary || undefined)?.slice(0, 5000), duration_sec: dur },
-    });
+    await api(`/v1/conversations/${conv.id}/end`, { method: 'POST', json: { summary: callSummary(call), duration_sec: callSeconds(call) } });
+    if (!callSummary(call) || callSeconds(call) === undefined) c.executionCtx.waitUntil(backfillCall(c.env, conv.id, conv.external_id));
     return c.json({ ok: true, messages: items.length });
   })
   // Text chat with the same prompt, tools and guardrails.
