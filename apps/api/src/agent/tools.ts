@@ -20,6 +20,27 @@ const getJson = async (url: string) => {
 };
 const rupees = (paise: unknown) => (typeof paise === 'number' ? Math.round(paise) / 100 : null);
 
+/**
+ * The same data with every `*_paise` amount as `*_rupees`, for anything the model reads (the prompt's context).
+ * The model quotes rupees; a paise number it has to divide itself is a figure the output review can't match.
+ */
+export function rupeeView(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(rupeeView);
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) =>
+    k.endsWith('_paise') ? [k.replace(/_paise$/, '_rupees'), rupees(x)] : [k, rupeeView(x)]));
+}
+
+/** A goal in rupees with what's left and how far along it is, so the model never does the arithmetic. */
+export const goalView = (g: any) => {
+  const target = rupees(g.target_paise) ?? 0, current = rupees(g.current_paise) ?? 0;
+  return {
+    name: g.name, category: g.category, status: g.status, target_date: g.target_date,
+    target_rupees: target, current_rupees: current, remaining_rupees: Math.max(0, Math.round((target - current) * 100) / 100),
+    progress_pct: target ? Math.round((current / target) * 1000) / 10 : 0, monthly_sip_rupees: rupees(g.monthly_sip_paise),
+  };
+};
+
 export const TOOLS: ToolDef[] = [
   {
     name: 'get_portfolio',
@@ -45,12 +66,9 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_goals',
-    description: "The user's financial goals and progress.",
+    description: "The user's financial goals: target, saved so far, remaining amount and progress %, in rupees.",
     params: {},
-    run: async (_a, api) => ((await api('/v1/goals')) as any).items.map((g: any) => ({
-      name: g.name, category: g.category, status: g.status, target_date: g.target_date,
-      target_rupees: rupees(g.target_paise), current_rupees: rupees(g.current_paise), monthly_sip_rupees: rupees(g.monthly_sip_paise),
-    })),
+    run: async (_a, api) => ((await api('/v1/goals')) as any).items.map(goalView),
   },
   {
     name: 'create_goal',
