@@ -23,6 +23,20 @@ npm test                    # unit tests (guard, Vault crypto, P&L)
 npm run typecheck
 ```
 
+### End-to-end tests (Playwright)
+
+`e2e/` drives the real web app and API as the seeded demo users (priya@ / admin@banana.dev, `banana123`):
+sign-in, sign-up and onboarding, every dashboard screen (desktop and mobile), chat, the call button,
+alerts, the Vault, account deletion on a fresh user, and the admin console. Each test fails on any console
+error or 5xx response.
+
+```bash
+npx playwright install chromium
+npm run e2e                 # against the live site
+npm run e2e:fast            # skip @llm (chat model) and @voice (Ultravox) tests
+E2E_BASE_URL=http://localhost:5173 E2E_API_URL=http://localhost:5173/api npm run e2e:fast   # local stack
+```
+
 ## Deploy (Cloudflare Workers + D1)
 
 ```bash

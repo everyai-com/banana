@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowUpRight, Banknote, Bell, Bitcoin, Briefcase, CandlestickChart, Coins, Landmark, Layers, MessageCircle, Phone, PieChart, PiggyBank, ScrollText, Target, TrendingDown, TrendingUp, Umbrella, Wallet } from 'lucide-react';
-import { Api, compactInr, inr, pct, when, type Holding, type Me } from '../api';
+import { Api, CHANNEL_LABEL, compactInr, convTitle, inr, pct, when, type Holding, type Me } from '../api';
 import { PnlBars, SplitBar } from '../charts';
 import { Insights } from '../insights/Insights';
 import { InstallBanner } from '../InstallPrompt';
@@ -126,7 +126,7 @@ export function Overview({ me }: { me: Me }) {
           <CardHead title="Goals" action={<SeeAll href="#/goals" />} />
           {!goals ? <ListSkeleton /> : !goals.length ? <Mini icon={<Target />} text="No goals yet. Tell Banana what you're saving for." /> : (
             <ul className="space-y-4">{goals.slice(0, 3).map((g) => {
-              const p = (g.current_paise / g.target_paise) * 100;
+              const p = g.target_paise ? (g.current_paise / g.target_paise) * 100 : 0;
               return <li key={g.id}><div className="flex justify-between text-sm mb-1.5"><span className="font-medium truncate">{g.name}</span><span className="num text-ink-3">{Math.round(p)}%</span></div><Progress value={p} tone={p >= 100 ? 'gain' : 'banana'} /></li>;
             })}</ul>)}
         </Card>
@@ -136,7 +136,7 @@ export function Overview({ me }: { me: Me }) {
             <ul className="space-y-1 -mx-2">{convs.slice(0, 3).map((c) => (
               <li key={c.id}><a href={`#/calls/${c.id}`} className="press flex gap-3 rounded-xl p-2 hover:bg-sunken">
                 <span className="grid place-items-center h-8 w-8 rounded-full bg-sunken shrink-0 text-ink-2">{c.channel === 'voice' ? <Phone size={15} /> : <MessageCircle size={15} />}</span>
-                <span className="min-w-0"><span className="block text-sm line-clamp-2">{c.summary ?? 'No summary yet'}</span><span className="text-xs text-ink-3">{when(c.started_at)}</span></span></a></li>))}
+                <span className="min-w-0"><span className="block text-sm line-clamp-2">{convTitle(c)}</span><span className="text-xs text-ink-3">{CHANNEL_LABEL[c.channel] ?? c.channel} · {when(c.started_at)}</span></span></a></li>))}
             </ul>)}
         </Card>
         <Card>

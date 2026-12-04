@@ -3,7 +3,7 @@ import { Api, when } from '../api';
 import { Button, Card, Empty, Eyebrow, LinkButton, PageHead, Pill, Skeleton, cx, useLoad } from '../ui';
 
 const KIND: Record<string, [typeof Bell, string]> = { price: [TrendingUp, 'Price'], goal: [Target, 'Goal'], sip_reminder: [CalendarClock, 'SIP reminder'], news: [Newspaper, 'News'], custom: [Bell, 'Custom'] };
-const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', web: 'in app', email: 'email', sms: 'SMS', push: 'push' };
+const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', web: 'in app', voice: 'call', email: 'email', sms: 'SMS', push: 'push' };
 
 export function Alerts() {
   const { data, reload } = useLoad(Api.alerts);

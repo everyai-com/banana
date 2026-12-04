@@ -12,8 +12,10 @@ export function userCrud<S extends ZodRawShape>(opts: {
   schema: ZodObject<S>;
   orderBy: string;
   auditType: string;
+  /** Set updated_at on PATCH. Only for tables that have the column (alerts don't). */
+  touch?: boolean;
 }) {
-  const { table, prefix, schema, orderBy, auditType } = opts;
+  const { table, prefix, schema, orderBy, auditType, touch = true } = opts;
   const cols = Object.keys(schema.shape);
   return new Hono<AppEnv>()
     .get('/', async (c) => {
@@ -42,7 +44,7 @@ export function userCrud<S extends ZodRawShape>(opts: {
       const keys = cols.filter((k) => b[k] !== undefined);
       if (!keys.length) throw fail(400, 'Nothing to update');
       const r = await c.env.DB.prepare(
-        `UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(',')}, updated_at = datetime('now') WHERE id = ? AND user_id = ?`,
+        `UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(',')}${touch ? `, updated_at = datetime('now')` : ''} WHERE id = ? AND user_id = ?`,
       ).bind(...keys.map((k) => b[k] as never), c.req.param('id'), c.get('auth').userId).run();
       if (!r.meta.changes) throw fail(404, 'Not found');
       await audit(c, `${auditType}.update`, { type: auditType, id: c.req.param('id') }, { fields: keys });

@@ -31,7 +31,9 @@ export const conversations = new Hono<AppEnv>()
   .get('/', async (c) => {
     const channel = c.req.query('channel');
     const { results } = await c.env.DB.prepare(
-      `SELECT * FROM conversations WHERE user_id = ? ${channel ? 'AND channel = ?' : ''} ORDER BY started_at DESC LIMIT 100`,
+      `SELECT cv.*, (SELECT substr(content, 1, 200) FROM messages WHERE conversation_id = cv.id AND role = 'user' ORDER BY created_at, rowid LIMIT 1) AS preview,
+        (SELECT COUNT(*) FROM messages WHERE conversation_id = cv.id AND role IN ('user', 'assistant')) AS message_count
+       FROM conversations cv WHERE cv.user_id = ? ${channel ? 'AND cv.channel = ?' : ''} ORDER BY cv.started_at DESC LIMIT 100`,
     ).bind(...[c.get('auth').userId, ...(channel ? [channel] : [])]).all();
     return c.json({ items: results });
   })
