@@ -1,43 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import type { UltravoxSession } from 'ultravox-client';
-import { Phone, PhoneOff, X } from 'lucide-react';
-import { Api, api, type Nudge } from '../api';
+import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import { Api, type Nudge } from '../api';
 import { Pill, cx, useLoad } from '../ui';
-
-/**
- * A voice call that opens with the nudge's line. Self-contained for now; the round-2 voice layer
- * (voice/VoiceProvider useVoice().start(undefined, { nudgeId })) replaces it when that lands.
- */
-function useNudgeCall(nudgeId?: string) {
-  const session = useRef<UltravoxSession | null>(null);
-  const convId = useRef('');
-  const [status, setStatus] = useState('idle');
-  const [lines, setLines] = useState<{ speaker: string; text: string }[]>([]);
-  const [err, setErr] = useState('');
-  async function start() {
-    if (!nudgeId) return;
-    setErr(''); setLines([]); setStatus('connecting');
-    try {
-      // The client library loads while the API creates the call, so it connects as soon as the API answers.
-      const [r, { UltravoxSession }] = await Promise.all([
-        api<{ conversation_id: string; join_url: string }>('/v1/voice/calls', { method: 'POST', json: { mode: 'voice', nudge_id: nudgeId } }),
-        import('ultravox-client'),
-      ]);
-      convId.current = r.conversation_id;
-      const s = new UltravoxSession();
-      s.addEventListener('status', () => setStatus(s.status));
-      s.addEventListener('transcripts', () => setLines(s.transcripts.filter((t) => t.text).map((t) => ({ speaker: t.speaker, text: t.text }))));
-      s.joinCall(r.join_url);
-      session.current = s;
-    } catch (e) { setErr((e as Error).message); setStatus('idle'); }
-  }
-  async function stop() {
-    await session.current?.leaveCall();
-    session.current = null; setStatus('idle');
-    if (convId.current) await api(`/v1/voice/calls/${convId.current}/end`, { method: 'POST' }).catch(() => {});
-  }
-  return { status, live: status !== 'idle' && status !== 'disconnected', lines, err, start, stop };
-}
+import { BarsGlyph } from '../voice/Orb';
+import { useVoice } from '../voice/VoiceProvider';
 
 /** #/nudge/<id>: where a push notification lands. */
 const hashNudge = () => /^#\/nudge\/([\w-]+)/.exec(location.hash)?.[1];
@@ -60,7 +26,7 @@ export function NudgeCard({ id: idProp }: { id?: string }) {
   const id = idProp ?? hashId;
   const { data, reload } = useLoad<Nudge | null>(() => (id ? Api.nudge(id).catch(() => null) : Api.nudges().then((r) => r.today)), [id]);
   const n = data && data.status !== 'dismissed' ? data : null;
-  const call = useNudgeCall(n?.id);
+  const v = useVoice();
   useEffect(() => { if (n?.status === 'new') Api.nudgeAction(n.id, 'seen').catch(() => {}); }, [n?.id, n?.status]);
   if (!n) return null;
   const t = tone(n);
@@ -74,21 +40,14 @@ export function NudgeCard({ id: idProp }: { id?: string }) {
         <Pill tone={t}>{n.label}</Pill>
         <span className="text-2xs text-ink-3">{today ? 'Today' : n.date}</span>
       </div>
-      <h2 className="text-lg font-semibold tracking-[-0.01em] pr-6">{n.title}</h2>
+      <h2 className="display text-xl pr-6">{n.title}</h2>
       <p className="text-[15px] text-ink-2 mt-1 max-w-[62ch]">{n.body}</p>
       <div className="flex flex-wrap items-center gap-3 mt-4">
-        <button onClick={call.live ? call.stop : call.start}
-          className={cx('press inline-flex items-center gap-2 rounded-full h-10 px-4 text-sm font-semibold', call.live ? 'bg-loss text-white' : 'bg-ink text-paper hover:opacity-90')}>
-          {call.live ? <><PhoneOff size={15} />End call</> : <><Phone size={15} />Talk about it</>}
+        <button onClick={() => (v.live ? v.setOpen(true) : v.start(undefined, { nudgeId: n.id }))}
+          className="press inline-flex items-center gap-2 rounded-full h-11 pl-2 pr-5 text-sm font-extrabold bg-banana text-on-banana shadow-[var(--shadow-glow)]">
+          <span className="grid place-items-center h-7 w-7 rounded-full bg-on-banana text-banana"><BarsGlyph size={0.2} /></span>{v.live ? 'Back to the call' : 'Talk about it'}
         </button>
-        {call.live && <span className="text-xs text-ink-2">Live · {call.status}</span>}
-        {call.err && <span className="text-xs text-loss">{call.err}</span>}
       </div>
-      {call.lines.length > 0 && (
-        <div className="text-xs space-y-1 max-h-40 overflow-y-auto bg-card rounded-xl p-3 mt-3">
-          {call.lines.map((l, i) => <p key={i}><b>{l.speaker === 'user' ? 'You' : 'Banana'}:</b> {l.text}</p>)}
-        </div>
-      )}
       <p className="text-[10px] text-ink-3 mt-3">{n.note}</p>
     </section>
   );

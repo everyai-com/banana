@@ -51,7 +51,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const page = !route || route === 'login' || route === 'signup' ? 'home' : route;
   const nav = me.role === 'admin' ? [...NAV, { id: 'admin', label: 'Admin', short: 'Admin', Icon: Shield }] : NAV;
   const body: Record<string, ReactNode> = {
-    home: <Home me={me} />, overview: <Overview me={me} />, thesis: <Thesis id={rest[0]} />, goals: <Goals />, calls: <Calls id={rest[0]} />, alerts: <Alerts />, apps: <Apps />,
+    home: <Home me={me} />, nudge: <Home me={me} nudgeId={rest[0]} />, overview: <Overview me={me} />, thesis: <Thesis id={rest[0]} />, goals: <Goals />, calls: <Calls id={rest[0]} />, alerts: <Alerts />, apps: <Apps />,
     settings: <Settings me={me} onLogout={onLogout} />, admin: me.role === 'admin' ? <Admin tab={rest[0]} id={rest[1]} /> : null,
     hello: <Onboarding me={me} />, wrapped: <Wrapped me={me} />,
   };
@@ -114,7 +114,7 @@ function TabBar({ page }: { page: string }) {
               <BarsGlyph size={0.36} className={v.live ? 'animate-pulse' : ''} />
             </button>
           );
-          const on = page === t.id || (t.id === 'settings' && ['apps', 'admin'].includes(page));
+          const on = page === t.id || (t.id === 'settings' && ['apps', 'admin'].includes(page)) || (t.id === 'home' && page === 'nudge');
           return (
             <a key={t.id} href={`#/${t.id}`} aria-current={on ? 'page' : undefined} onClick={haptic.tap} className={cx('press flex flex-col items-center gap-1 pb-2.5 text-[11px]', on ? 'text-ink font-bold' : 'text-ink-3 font-medium')}>
               <t.Icon size={22} strokeWidth={on ? 2.4 : 1.8} />{t.short}

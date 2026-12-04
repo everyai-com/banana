@@ -4,7 +4,6 @@ import { Api, CHANNEL_LABEL, compactInr, convTitle, inr, pct, when, type Holding
 import { PnlBars, SplitBar } from '../charts';
 import { Insights } from '../insights/Insights';
 import { InstallBanner } from '../InstallPrompt';
-import { NudgeCard } from '../nudges/NudgeCard';
 import { useVoice } from '../voice/VoiceProvider';
 import { ASSET_LABEL, Button, Card, CardHead, Donut, Empty, LinkButton, Pill, Progress, Segmented, SkLine, Skeleton, assetColors, cx, useCountUp, useLoad } from '../ui';
 
@@ -42,7 +41,6 @@ export function Overview({ me }: { me: Me }) {
       </header>
 
       {/* What Banana noticed today (or the nudge a push notification opened, #/nudge/<id>). */}
-      <NudgeCard />
 
       <InstallBanner />
 

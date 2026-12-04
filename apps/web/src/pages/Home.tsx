@@ -1,5 +1,6 @@
 import { ArrowRight, ArrowUpRight, Sparkles } from 'lucide-react';
 import { Api, Insights, compactInr, convTitle, rsc, when, type Briefing, type GoalFull, type TaxView, type Xray, type Alert, type Me, type Summary } from '../api';
+import { NudgeCard } from '../nudges/NudgeCard';
 import { BadgeRow, StreakChip, badges, useStreak } from '../fun';
 import { haptic } from '../haptics';
 import { Skeleton, cx, useLoad } from '../ui';
@@ -9,7 +10,7 @@ import { useVoice } from '../voice/VoiceProvider';
 const SUGGEST = ['Aaj mera paisa kitna hila?', 'SIP badhaun ya nahi?', 'Mera emergency fund kaafi hai?', 'Tax bachane ka koi jugaad?'];
 
 /** Home: voice first. A big orb to call Banana, today's pulse, a feed of things worth knowing, and small wins. */
-export function Home({ me }: { me: Me }) {
+export function Home({ me, nudgeId }: { me: Me; nudgeId?: string }) {
   const v = useVoice();
   const streak = useStreak();
   const { data: s } = useLoad(Api.summary);
@@ -41,6 +42,9 @@ export function Home({ me }: { me: Me }) {
         </div>
         <StreakChip run={streak.run} />
       </header>
+
+      {/* The one thing Banana noticed today (or the one a push opened, on #/nudge/<id>). */}
+      <NudgeCard id={nudgeId} />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-stretch">
         {/* The stage: always dark, in both themes. */}
