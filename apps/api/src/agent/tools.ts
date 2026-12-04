@@ -221,8 +221,7 @@ export const TOOLS: ToolDef[] = [
     name: 'get_investment_thesis',
     description: 'Research thesis on one stock, mutual fund or IPO: the bull case and the bear case, red flags (surveillance, look-alike names, debt, losses, promoter selling), '
       + 'valuation against its own history and peers, a range of past 1-year returns, and how it fits this user\'s portfolio, goals and risk profile. Every figure is sourced. '
-      + 'Research and education, never a buy/sell call or a price target. Tell the user the full thesis is on their Thesis screen. '
-      + 'On a call, say a quick "one sec, pulling up the research" before calling it.',
+      + 'Research and education, never a buy/sell call or a price target. Tell the user the full thesis is on their Thesis screen.',
     params: {
       query: { type: 'string', description: 'NSE symbol, company name, fund name or scheme code, or "<name> IPO", e.g. "RELIANCE", "Parag Parikh Flexi Cap"', required: true },
       kind: { type: 'string', description: 'stock | fund | ipo, if known' },
