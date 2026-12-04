@@ -142,3 +142,55 @@ const parse = (s: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s : s.repl
 export const when = (s: string | null) => s ? parse(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
 export const day = (s: string | null) => s ? parse(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 export const dur = (sec: number | null) => sec == null ? '' : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`;
+
+// ---- Portfolio intelligence (/v1/insights, /v1/import/cas). Amounts are whole rupees. ----
+export interface XrayFund { name: string; category: string; plan: 'direct' | 'regular' | 'unknown'; value_rupees: number; weight_pct: number; expense_ratio_pct: number; expense_ratio_source: 'reported' | 'estimated'; annual_cost_rupees: number }
+export interface Xray {
+  total_value_rupees: number; funds: XrayFund[];
+  expense: { weighted_expense_ratio_pct: number; annual_cost_rupees: number; cost_over_10y_rupees: number; estimated_funds: number };
+  direct_vs_regular: { regular_plan_funds: { name: string; value_rupees: number; typical_gap_pct: number; annual_gap_rupees: number; gap_over_10y_rupees: number }[]; annual_gap_rupees: number; gap_over_10y_rupees: number; note: string };
+  overlap: { pairs: { a: string; b: string; overlap_pct: number }[]; high_overlap_pairs: number; method: string };
+  concentration: { level: 'none' | 'low' | 'moderate' | 'high'; top_holding: { name: string; weight_pct: number } | null; top3_weight_pct: number; effective_holdings: number; by_asset_type: { name: string; weight_pct: number }[]; flags: string[] };
+  assumptions: string; disclaimer: string;
+}
+export interface GoalProjection {
+  id?: string; name: string; category?: string; target_rupees: number; current_rupees: number; monthly_sip_rupees: number; target_date: string | null; months_left: number | null;
+  note?: string; assumed_return_pct?: number; step_up_pct?: number; projected_rupees?: number; invested_rupees?: number; projected_without_step_up_rupees?: number;
+  range_rupees?: { lower_return: number; higher_return: number; lower_return_pct: number; higher_return_pct: number };
+  gap_rupees?: number; on_track?: boolean; progress_pct?: number; required_sip_rupees?: number; required_sip_without_step_up_rupees?: number;
+  path?: { year: number; value_rupees: number; invested_rupees: number }[];
+}
+export interface TaxView {
+  financial_year: string; as_of: string;
+  realised: { equity_short_term_rupees: number; equity_long_term_rupees: number; other_long_term_rupees: number; slab_rate_gains_rupees: number; estimated_tax_rupees: number; sales: number };
+  unrealised: { equity_short_term_rupees: number; equity_long_term_rupees: number; other_rupees: number;
+    by_holding: { name: string; class: string; short_term_gain_rupees: number; long_term_gain_rupees: number; taxed_at_slab: boolean; dates_estimated: boolean; turning_long_term_soon: { units: number; on: string; gain_rupees: number }[] }[] };
+  ltcg_exemption: { limit_rupees: number; used_rupees: number; remaining_rupees: number };
+  harvesting: {
+    gains: { room_rupees: number; tax_free_at_12_5_pct_rupees: number; holdings: { name: string; long_term_gain_rupees: number }[]; explainer: string };
+    losses: { unrealised_losses_rupees: number; holdings: { name: string; term: 'short' | 'long'; loss_rupees: number }[]; could_reduce_tax_so_far_by_rupees: number; explainer: string };
+  };
+  notes: string[]; disclaimer: string;
+}
+export interface Mover { name: string; type: string; change_rupees: number; change_pct: number; value_rupees: number; price_date: string | null }
+export interface Briefing {
+  date: string; headline: string; value_rupees: number; day_change_rupees: number; day_change_pct: number;
+  top_gainers: Mover[]; top_losers: Mover[]; movers: Mover[]; not_priced: string[];
+  market: { symbol: string; level: number; change_pct: number }[]; note: string; disclaimer: string;
+}
+export interface CasImportResult {
+  imported: number; transactions: number; period: { from: string; to: string } | null; registrar: string | null;
+  holdings: { name: string; symbol: string; units: number; value_rupees: number | null; live_nav: boolean }[]; warnings: string[];
+}
+
+export const Insights = {
+  xray: () => api<Xray>('/v1/insights/xray'),
+  goals: (stepUpPct?: number) => api<{ goals: GoalProjection[]; assumptions: string; disclaimer: string }>(`/v1/insights/goals${stepUpPct != null ? `?step_up_pct=${stepUpPct}` : ''}`),
+  tax: () => api<TaxView>('/v1/insights/tax'),
+  briefing: () => api<Briefing>('/v1/insights/briefing'),
+  importCas: (text: string) => api<CasImportResult>('/v1/import/cas', { method: 'POST', json: { text } }),
+};
+/** Whole rupees in Indian grouping: ₹1,25,000. */
+export const rs = (rupees: number) => inr(Math.round(rupees * 100));
+/** Whole rupees, compact: ₹1.25 L, ₹2.10 Cr. */
+export const rsc = (rupees: number) => compactInr(Math.round(rupees * 100));
