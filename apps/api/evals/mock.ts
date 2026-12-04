@@ -19,6 +19,8 @@ export const MARKET = {
   navs: { '120503': [{ date: '03-12-2026', nav: '62.4700' }, { date: '02-12-2026', nav: '62.1100' }] } as Record<string, { date: string; nav: string }[]>,
   funds: [{ schemeCode: 120503, schemeName: 'Axis Bluechip Fund - Direct Plan - Growth' }],
   quotes: { INFY: 1876.4, PARLEIND: 9.12, PUMPCO: 41.5, RELIANCE: 1302.55 } as Record<string, number>,
+  /** Previous closes, for the daily briefing. */
+  prevCloses: { INFY: 1850 } as Record<string, number>,
 };
 
 export interface MockOpts { steps: Step[]; market?: Partial<{ navDown: boolean; searchFunds: unknown[]; quotes: Record<string, unknown> }> }
@@ -53,7 +55,7 @@ export function installMocks({ steps, market = {} }: MockOpts) {
       const p = quotes[sym];
       if (p === undefined) return json({ chart: { result: null } });
       if (typeof p !== 'number') return json({ chart: { result: [{ meta: p }] } });
-      return json({ chart: { result: [{ meta: { exchangeName: 'NSI', currency: 'INR', regularMarketPrice: p, regularMarketTime: 1796000000 } }] } });
+      return json({ chart: { result: [{ meta: { exchangeName: 'NSI', currency: 'INR', regularMarketPrice: p, regularMarketTime: 1796000000, ...(MARKET.prevCloses[sym] ? { previousClose: MARKET.prevCloses[sym] } : {}) } }] } });
     }
     if (u.host === 'www.nseindia.com') return json([]);
     throw new Error(`unexpected network call in eval: ${url}`);

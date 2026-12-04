@@ -128,6 +128,64 @@ export const TOOLS: ToolDef[] = [
     }),
   },
   {
+    name: 'get_portfolio_xray',
+    description: "Portfolio X-ray: likely overlap between the user's funds, expense-ratio cost per year, the extra cost of regular vs direct plans, and concentration risk. Estimates for education; never turn them into a buy/sell/switch instruction.",
+    params: {},
+    run: async (_a, api) => {
+      const x = (await api('/v1/insights/xray')) as any;
+      return { ...x, funds: x.funds.map(({ symbol: _s, fund_house: _h, ...f }: any) => f) };
+    },
+  },
+  {
+    name: 'get_goal_projections',
+    description: "Projects each saved goal with a yearly SIP step-up: projected corpus, shortfall or surplus, and the monthly SIP that would reach the target. Assumed returns, not guarantees.",
+    params: {
+      step_up_pct: { type: 'number', description: 'Yearly SIP increase in %, default 10' },
+      annual_return_pct: { type: 'number', description: 'Assumed yearly return in %; default depends on the horizon' },
+    },
+    run: async (a, api) => {
+      const q = new URLSearchParams();
+      if (a.step_up_pct != null) q.set('step_up_pct', String(a.step_up_pct));
+      if (a.annual_return_pct != null) q.set('return_pct', String(a.annual_return_pct));
+      const r = (await api(`/v1/insights/goals?${q}`)) as any;
+      return { ...r, goals: r.goals.map(({ path: _p, id: _i, ...g }: any) => g) };
+    },
+  },
+  {
+    name: 'project_savings',
+    description: 'What-if SIP calculator (nothing is saved): where a monthly SIP with a yearly step-up could reach by a date, and the SIP needed for a target.',
+    params: {
+      target_rupees: { type: 'number', description: 'Target amount in rupees', required: true },
+      years: { type: 'number', description: 'Years from now' },
+      target_date: { type: 'string', description: 'YYYY-MM-DD (instead of years)' },
+      current_rupees: { type: 'number', description: 'Amount already saved, rupees' },
+      monthly_sip_rupees: { type: 'number', description: 'Monthly SIP today, rupees' },
+      step_up_pct: { type: 'number', description: 'Yearly SIP increase in %, default 10' },
+      annual_return_pct: { type: 'number', description: 'Assumed yearly return in %' },
+    },
+    run: async (a, api) => {
+      const json = Object.fromEntries(Object.entries(a).filter(([k, v]) => v != null && v !== '' && k !== 'confirmed')
+        .map(([k, v]) => [k, k === 'target_date' ? String(v) : Number(v)]));
+      const { path: _p, ...r } = (await api('/v1/insights/project', { method: 'POST', json })) as any;
+      return r;
+    },
+  },
+  {
+    name: 'get_tax_view',
+    description: "Capital-gains view for this financial year: realised and unrealised short/long-term gains, the ₹1.25 lakh LTCG exemption left, and tax-gain / tax-loss harvesting room. Education only; suggest a CA for their own filing.",
+    params: {},
+    run: async (_a, api) => api('/v1/insights/tax'),
+  },
+  {
+    name: 'get_daily_briefing',
+    description: "What moved the user's money today: change in portfolio value on the latest prices/NAVs, top gainers and losers.",
+    params: {},
+    run: async (_a, api) => {
+      const { movers: _m, refreshed: _r, ...b } = (await api('/v1/insights/briefing')) as any;
+      return b;
+    },
+  },
+  {
     name: 'search_mutual_funds',
     description: 'Find mutual fund scheme codes by name (mfapi.in).',
     params: { query: { type: 'string', description: 'Fund name, e.g. "parag parikh flexi cap"', required: true } },

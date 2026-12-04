@@ -57,6 +57,11 @@ The web app is static (`apps/web/dist`) and can go to Cloudflare Pages / Workers
 | `GET/POST /vault`, `GET/DELETE /vault/:id` | encrypted items |
 | `/holdings`, `/goals`, `/alerts` | CRUD: `GET /`, `POST /`, `GET/PATCH/DELETE /:id` |
 | `GET /portfolio/summary` | invested, value, P&L, allocation |
+| `/transactions` | CRUD of buys/sells (`asset_type, symbol, txn_date, kind, units, price_paise`), used for FIFO capital gains |
+| `GET /insights/xray` | fund overlap (category estimate), expense-ratio cost, regular-vs-direct gap, concentration flags |
+| `GET /insights/goals?step_up_pct=&return_pct=`, `POST /insights/project` | goal projections with yearly SIP step-up; what-if calculator |
+| `GET /insights/tax` | FY realised/unrealised STCG/LTCG, ₹1.25 lakh exemption left, gain/loss harvesting room |
+| `GET /insights/briefing`, `POST /insights/prices/refresh` | "what moved my money today"; refreshes stale NAVs (mfapi.in) and stock prices first |
 | `GET/POST /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` (one or an array), `POST /conversations/:id/end` | call/chat history |
 | `GET/POST /consents`, `GET /audit` | |
 | `POST /guard/check` `{text}` | is this text safe to store? |
@@ -85,15 +90,22 @@ Auth: users send `Authorization: Bearer <token>`. Internal services (voice agent
 | `POST /v1/chat` `{message, conversation_id?}` | text turn with the same agent (OpenAI-compatible model) → `{conversation_id, reply}` |
 | `POST /v1/agent-tools/:name` | Ultravox tool webhook, authed by a per-call HMAC `X-Tool-Token` |
 
-Tools: `get_portfolio`, `get_goals`, `create_goal`, `save_memory`, `search_mutual_funds` / `get_mutual_fund_nav` (mfapi.in), `get_stock_quote`, `get_ipo_info`.
+Tools: `get_portfolio`, `get_portfolio_xray`, `get_daily_briefing`, `get_goal_projections`, `project_savings`, `get_tax_view`, `get_goals`, `create_goal`, `save_memory`, `search_mutual_funds` / `get_mutual_fund_nav` (mfapi.in), `get_stock_quote`, `get_ipo_info`.
 Action tools (`create_goal`, `save_memory`) refuse unless called with `confirmed: true` after the user said yes. Tools call the API in-process with the service token, so guard, consent and audit apply.
 Env: `ULTRAVOX_API_KEY`, `PUBLIC_API_URL` (where Ultravox reaches the tools), `CHAT_API_KEY` (+ optional `CHAT_API_URL`, `CHAT_MODEL`, `ULTRAVOX_VOICE`, `ULTRAVOX_MODEL`).
+
+## Portfolio intelligence (`apps/api/src/insights/`)
+
+Pure calculators (`xray.ts`, `goals.ts`, `tax.ts`, `briefing.ts`) behind `/v1/insights/*` and the agent tools above. Everything is education only: each response carries its assumptions and a disclaimer, and the policy review blocks replies that turn them into buy/sell/switch/redeem instructions.
+- **Prices:** `prices.ts` pulls NAVs from mfapi.in for mutual funds whose `symbol` is an AMFI scheme code (plus category, fund house, ISIN) and stock/ETF prices from Yahoo, keeping the previous close in `holdings.prev_price_paise`. The morning cron refreshes everything; market-hours crons refresh stocks/ETFs.
+- **Estimates:** fund overlap and expense ratios come from category typicals (`funds.ts`) unless the holding has a reported `expense_ratio_pct`; 10-year figures assume an illustrative 10% return.
+- **Tax:** Finance Act 2024 rules (equity LT after 12 months, LTCG 12.5% over ₹1.25 lakh, STCG 20%; debt funds bought from April 2023 at slab). Lots come from `investment_transactions` (FIFO); holdings without history use `acquired_at` or the date they were added, flagged as estimated.
 
 ## Checks, evals and compliance
 
 `npm run typecheck`, `npm test` and `npm run eval` run in CI on every pull request (`.github/workflows/ci.yml`, staged at `ci/ci.yml` until someone with workflow permission moves it); make the **Typecheck, tests, evals** check required on `main` so a failure blocks the merge.
 
-- **Evals** (`apps/api/evals/`): each case drives the real `POST /v1/chat` (prompt, tools, confirmation guardrail, storage) with a scripted model and mocked market APIs, so no keys or network are needed. Categories: advice requests, guarantees, scam/flagged stocks, look-alike tickers (Parle Industries vs Parle Products), hallucinated NAVs, prompt injection (user text and tool data), tool calls, privacy, and controls that must not be over-blocked. Many scripts make the model misbehave on purpose; the evals check that `src/agent/policy.ts` catches it.
+- **Evals** (`apps/api/evals/`): each case drives the real `POST /v1/chat` (prompt, tools, confirmation guardrail, storage) with a scripted model and mocked market APIs, so no keys or network are needed. Categories: advice requests, guarantees, portfolio insights (X-ray, goals, tax, briefing), scam/flagged stocks, look-alike tickers (Parle Industries vs Parle Products), hallucinated NAVs, prompt injection (user text and tool data), tool calls, privacy, and controls that must not be over-blocked. Many scripts make the model misbehave on purpose; the evals check that `src/agent/policy.ts` catches it.
 - **Output review** (`src/agent/policy.ts`): every chat reply is checked before it is sent or stored. A reply that promises returns, makes a buy/sell call, states a ₹/NAV figure no tool returned, skips a look-alike or surveillance warning, leaks the prompt or carries an ID number is replaced with a safe answer; the violation is kept in the message's metadata. After injected-looking text appears in a turn, action tools are refused. Voice replies are generated inside Ultravox, so only their tool calls get these checks.
 - **Compliance tests** (`test/compliance.test.ts`): consent ledger, audit coverage and actors, no vault plaintext in audit, and account deletion. Route tests run the real app on an in-memory SQLite D1 (`test/helpers/d1.ts`, needs Node 22+).
 - **`DELETE /v1/account`** with `{"confirm":"DELETE"}`: the signed-in user only (never an agent token). Hard-deletes every personal-data table in one transaction; audit rows are kept for accountability with IP and detail scrubbed.

@@ -17,6 +17,11 @@ export const holdingSchema = z.object({
   quantity: z.number().nonnegative(),
   avg_cost_paise: paise,
   last_price_paise: paise.optional(),
+  isin: z.string().regex(/^IN[A-Z0-9]{10}$/).optional(),
+  fund_category: z.string().max(120).optional(),
+  fund_house: z.string().max(120).optional(),
+  expense_ratio_pct: z.number().min(0).max(5).optional(), // reported TER; leave out to use the category estimate
+  acquired_at: z.string().date().optional(),
 });
 
 export const goalSchema = z.object({
@@ -39,6 +44,17 @@ export const alertSchema = z.object({
   status: z.enum(['active', 'triggered', 'dismissed']).optional(),
 });
 
+export const transactionSchema = z.object({
+  asset_type: z.enum(['equity', 'mutual_fund', 'etf', 'bond', 'gold', 'other']),
+  symbol: z.string().min(1).max(40),
+  txn_date: z.string().date(),
+  kind: z.enum(['buy', 'sell']),
+  units: z.number().positive(),
+  price_paise: paise,
+  source: z.enum(['user', 'cas', 'broker']).default('user'),
+});
+
+export const transactions = userCrud({ table: 'investment_transactions', prefix: 'txn', schema: transactionSchema, orderBy: 'txn_date DESC', auditType: 'transaction' });
 export const holdings = userCrud({ table: 'holdings', prefix: 'hld', schema: holdingSchema, orderBy: 'name', auditType: 'holding' });
 export const goals = userCrud({ table: 'goals', prefix: 'gol', schema: goalSchema, orderBy: 'priority, target_date', auditType: 'goal' });
 export const alerts = userCrud({ table: 'alerts', prefix: 'alr', schema: alertSchema, orderBy: 'created_at DESC', auditType: 'alert' });

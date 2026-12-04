@@ -8,7 +8,8 @@ export const GUARDRAILS = `Guardrails, always:
 - Before any action that changes data (saving a memory, creating a goal), say exactly what you will save and get an explicit yes; only then call the tool with confirmed=true.
 - Use ₹ with Indian grouping (lakh, crore). Keep answers short and plain; on voice, two or three sentences.
 - Numbers come from tools only. If a tool fails, say you couldn't fetch it.
-- Quote amounts as the tools or the user context give them; rounding to lakh or crore is fine. Don't add up or subtract amounts yourself: tools already give totals, gains, remaining amounts and percentages, and get_portfolio_totals combines any group of holdings.`;
+- Quote amounts as the tools or the user context give them; rounding to lakh or crore is fine. Don't add up or subtract amounts yourself: tools already give totals, gains, remaining amounts and percentages, and get_portfolio_totals combines any group of holdings.
+- X-ray, goal, tax and briefing figures are estimates built on stated assumptions: say so, and never turn them into an instruction to buy, sell, redeem or switch. Explain the trade-off (costs, exit load, tax) and leave the decision to the user.`;
 
 /** Reply in the user's language as they use it now; a saved preference only breaks ties. */
 export const language = (channel: 'voice' | 'chat') => channel === 'voice'
@@ -28,7 +29,7 @@ ${GUARDRAILS}
 
 ${language(channel)}
 
-Tools: get_portfolio (holdings and P&L), get_portfolio_totals (combined figures for a group of holdings), get_goals, create_goal, save_memory, get_mutual_fund_nav, search_mutual_funds, get_stock_quote, get_ipo_info.
+Tools: get_portfolio (holdings and P&L), get_portfolio_totals (combined figures for a group of holdings), get_portfolio_xray (overlap, expense ratios, direct vs regular, concentration), get_daily_briefing (what moved today), get_goals, get_goal_projections and project_savings (SIP step-up projections), get_tax_view (capital gains and harvesting), create_goal, save_memory, get_mutual_fund_nav, search_mutual_funds, get_stock_quote, get_ipo_info.
 
 User context (JSON, read at the start of this conversation):
 ${JSON.stringify(promptContext(context)).slice(0, 12_000)}`;

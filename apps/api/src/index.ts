@@ -5,7 +5,9 @@ import type { AppEnv } from './types';
 import { requireAuth } from './lib/auth';
 import { auth } from './routes/auth';
 import { vault } from './routes/vault';
-import { alerts, goals, holdings, portfolio, profile } from './routes/finance';
+import { alerts, goals, holdings, portfolio, profile, transactions } from './routes/finance';
+import { insights } from './insights/routes';
+import { refreshHoldingPrices } from './insights/prices';
 import { conversations } from './routes/conversations';
 import { account } from './routes/account';
 import { auditRoutes, consents, context, guard } from './routes/misc';
@@ -34,6 +36,8 @@ v1.route('/profile', profile);
 v1.route('/vault', vault);
 v1.route('/holdings', holdings);
 v1.route('/portfolio', portfolio);
+v1.route('/transactions', transactions);
+v1.route('/insights', insights);
 v1.route('/goals', goals);
 v1.route('/alerts', alerts);
 v1.route('/conversations', conversations);
@@ -59,10 +63,13 @@ setApiApp(app);
 
 export default {
   fetch: app.fetch,
-  async scheduled(_event: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) {
+  async scheduled(event: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) {
     // Refresh prices first so market/NAV rules see fresh quotes, then run alerts.
     ctx.waitUntil((async () => {
       console.log('quotes', JSON.stringify(await refreshQuotes(env).catch((e) => ({ error: String(e) }))));
+      // Holdings: NAVs (published overnight) on the morning run, stock/ETF prices during market hours.
+      const types = event.cron === '30 2 * * *' ? ['mutual_fund', 'equity', 'etf'] : ['equity', 'etf'];
+      console.log('holding prices', JSON.stringify(await refreshHoldingPrices(env, { types }).catch((e) => ({ error: String(e) }))));
       console.log('alerts', JSON.stringify(await runAlerts(env)));
     })());
   },
