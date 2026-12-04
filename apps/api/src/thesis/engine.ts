@@ -11,7 +11,7 @@ import { cached, HOUR, put } from './cache';
 import { analyzeFund, analyzeIpo, analyzeStock, benchmarkFor, peersOf, portfolioFit, type Analysis, type FitGoal, type FitHolding, type Kind, type ScenarioSet, type Section } from './analyze';
 import { FactBook, type Fact, type Point, type RedFlag } from './facts';
 import { critiqueThesis, draftThesis, type LlmInput, type LlmThesis } from './llm';
-import { fetchFundHistory, fetchIndustryPeers, fetchIpos, fetchPeHistory, fetchPriceHistory, fetchScreener, searchFunds, searchScreener, webResearch, type FundHistory, type IpoRow, type PriceHistory, type ScreenerData, type WebItem } from './sources';
+import { fetchAmfiSchemes, fetchFundHistory, fetchIndustryPeers, fetchIpos, fetchPeHistory, fetchPriceHistory, fetchScreener, searchFunds, searchScreener, webResearch, type FundHistory, type IpoRow, type PriceHistory, type ScreenerData, type WebItem } from './sources';
 import { checkText, verifyParagraph, verifyPoints } from './verify';
 import { classifyFund } from '../insights/funds';
 
@@ -74,28 +74,31 @@ export function pickFund(q: string, list: { schemeCode: number; schemeName: stri
   return best && best.s >= 10 ? best.f : null;
 }
 
-export async function resolve(env: Env, query: string, kind: Kind | undefined, f: typeof fetch = fetch): Promise<Resolved> {
+type Cache = <T>(key: string, ttlSec: number, load: () => Promise<T | null>) => Promise<T | null>;
+
+export async function resolve(env: Env, query: string, kind: Kind | undefined, f: typeof fetch = fetch,
+  cache: Cache = (k, t, l) => cached(env, k, t, l)): Promise<Resolved> {
   const q = query.trim();
   if (kind === 'ipo' || (!kind && /\bipo\b/i.test(q))) {
     const name = q.replace(/\bipo\b/i, '').trim();
-    const list = await cached(env, 'ipos:nse', HOUR, () => fetchIpos(f)) ?? [];
+    const list = await cache('ipos:nse', HOUR, () => fetchIpos(f)) ?? [];
     const t = tokens(name);
     const ipo = list.find((i) => t.length && t.every((x) => i.name.toLowerCase().includes(x))) ?? null;
     return { kind: 'ipo', name: ipo?.name ?? name, ipo };
   }
   if (kind === 'fund' || (!kind && (/^\d{5,7}$/.test(q) || FUNDISH.test(q)))) {
     if (/^\d{5,7}$/.test(q)) return { kind: 'fund', code: q };
-    const list = await cached(env, `mfsearch:${q.toLowerCase()}`, 24 * HOUR, async () => { const r = await searchFunds(q, f); return r.length ? r : null; }) ?? [];
-    const best = pickFund(q, list);
+    const list = await cache(`mfsearch:${q.toLowerCase()}`, 24 * HOUR, async () => { const r = await searchFunds(q, f); return r.length ? r : null; }) ?? [];
+    const best = pickFund(q, list) ?? pickFund(q, await cache('amfi:schemes', 24 * HOUR, () => fetchAmfiSchemes(f)) ?? []);
     if (best) return { kind: 'fund', code: String(best.schemeCode) };
     if (kind === 'fund') throw new NotFound(`No mutual fund matches "${q}"`);
   }
-  const loadScreener = (sym: string) => cached(env, `scr:${sym.toUpperCase()}`, 12 * HOUR, () => fetchScreener(sym, f));
+  const loadScreener = (sym: string) => cache(`scr:${sym.toUpperCase()}`, 12 * HOUR, () => fetchScreener(sym, f));
   if (/^[A-Za-z0-9&-]{2,20}$/.test(q)) {
     const sc = await loadScreener(q);
     if (sc) return { kind: 'stock', symbol: sc.symbol, sc };
   }
-  const hits = await cached(env, `scrsearch:${q.toLowerCase()}`, 24 * HOUR, async () => { const r = await searchScreener(q, f); return r.length ? r : null; }) ?? [];
+  const hits = await cache(`scrsearch:${q.toLowerCase()}`, 24 * HOUR, async () => { const r = await searchScreener(q, f); return r.length ? r : null; }) ?? [];
   for (const h of hits.slice(0, 2)) {
     const sc = await loadScreener(h.symbol);
     if (sc) return { kind: 'stock', symbol: sc.symbol, sc };
@@ -104,19 +107,19 @@ export async function resolve(env: Env, query: string, kind: Kind | undefined, f
 }
 
 // ---------------------------------------------------------------- sources → analysis
-async function analyse(env: Env, r: Resolved, query: string, f: typeof fetch, lagDays: number): Promise<{ a: Analysis; web: Promise<WebItem[]> }> {
+async function analyse(env: Env, r: Resolved, query: string, f: typeof fetch, lagDays: number, cache: Cache): Promise<{ a: Analysis; web: Promise<WebItem[]> }> {
   const day = today();
-  const webFor = (name: string) => cached(env, `web:${name.toLowerCase()}`, 12 * HOUR, async () => {
+  const webFor = (name: string) => cache(`web:${name.toLowerCase()}`, 12 * HOUR, async () => {
     const w = await webResearch(env, `${name} India`, f);
     return w.length ? w : null;
   }).then((x) => x ?? []).catch(() => [] as WebItem[]);
   if (r.kind === 'stock') {
     const sc = r.sc;
-    const yahoo = (sym: string, exchange: 'NSE' | 'BSE' = 'NSE') => cached<PriceHistory>(env, `px:${sym}:${exchange}`, 6 * HOUR, () => fetchPriceHistory(sym, exchange, f));
+    const yahoo = (sym: string, exchange: 'NSE' | 'BSE' = 'NSE') => cache<PriceHistory>(`px:${sym}:${exchange}`, 6 * HOUR, () => fetchPriceHistory(sym, exchange, f));
     const web = webFor(sc.name);
     const [pe, peers, px] = await Promise.all([
-      sc.company_id ? cached(env, `pe:${sc.company_id}:${sc.consolidated ? 'c' : 's'}`, 12 * HOUR, () => fetchPeHistory(sc.company_id!, sc.consolidated, f)) : null,
-      sc.industry.path ? cached(env, `peers:${sc.industry.path}`, 24 * HOUR, () => fetchIndustryPeers(sc.industry.path!, f)) : null,
+      sc.company_id ? cache(`pe:${sc.company_id}:${sc.consolidated ? 'c' : 's'}`, 12 * HOUR, () => fetchPeHistory(sc.company_id!, sc.consolidated, f)) : null,
+      sc.industry.path ? cache(`peers:${sc.industry.path}`, 24 * HOUR, () => fetchIndustryPeers(sc.industry.path!, f)) : null,
       sc.nse_symbol ? yahoo(sc.nse_symbol) : sc.bse_symbol ? yahoo(sc.bse_symbol, 'BSE') : /^\d+$/.test(sc.symbol) ? null : yahoo(sc.symbol),
     ]);
     const peerPx: Record<string, PriceHistory | null> = {};
@@ -128,7 +131,7 @@ async function analyse(env: Env, r: Resolved, query: string, f: typeof fetch, la
     return { a: analyzeStock({ query, sc, pe, peers, peerPx, px, web: [], today: day, lagDays }), web };
   }
   if (r.kind === 'fund') {
-    const mf = (code: string) => cached<FundHistory>(env, `mf:${code}`, 12 * HOUR, () => fetchFundHistory(code, f));
+    const mf = (code: string) => cache<FundHistory>(`mf:${code}`, 12 * HOUR, () => fetchFundHistory(code, f));
     const fund = await mf(r.code);
     if (!fund) throw new NotFound(`No mutual fund with scheme code ${r.code}`);
     const info = classifyFund(String(fund.meta.scheme_name ?? ''), String(fund.meta.scheme_category ?? ''));
@@ -250,13 +253,26 @@ function withFit(t: InstrumentThesis, u: UserData, id: string, cachedHit: boolea
 }
 
 async function save(env: Env, userId: string, t: Thesis, key: string): Promise<string> {
-  const row = await env.DB.prepare('SELECT id FROM theses WHERE user_id = ? AND instrument_key = ?').bind(userId, key).first<{ id: string }>();
-  const id = row?.id ?? t.id;
-  await env.DB.prepare(
+  const row = await env.DB.prepare(
     `INSERT INTO theses (id, user_id, kind, instrument_key, title, payload) VALUES (?,?,?,?,?,?)
-     ON CONFLICT(user_id, instrument_key) DO UPDATE SET title = excluded.title, payload = excluded.payload, updated_at = datetime('now')`,
-  ).bind(id, userId, t.kind, key, t.title, JSON.stringify({ ...t, id })).run();
+     ON CONFLICT(user_id, instrument_key) DO UPDATE SET title = excluded.title, payload = excluded.payload, updated_at = datetime('now')
+     RETURNING id`,
+  ).bind(t.id, userId, t.kind, key, t.title, JSON.stringify(t)).first<{ id: string }>();
+  const id = row?.id ?? t.id;
+  // The stored copy carries its own id (a re-asked thesis keeps the id the user first got).
+  if (id !== t.id) await env.DB.prepare('UPDATE theses SET payload = json_set(payload, \'$.id\', ?) WHERE id = ?').bind(id, id).run();
   return id;
+}
+
+/** One round trip for a repeat question: the query's alias joined to the cached thesis it points at. */
+async function cachedByQuery(env: Env, alias: string): Promise<InstrumentThesis | null> {
+  const r = await env.DB.prepare(
+    `SELECT t.value FROM research_cache a JOIN research_cache t ON t.key = json_extract(a.value, '$')
+     WHERE a.key = ? AND a.expires_at > datetime('now') AND t.expires_at > datetime('now')`,
+  ).bind(alias).first<{ value: string }>().catch(() => null);
+  if (!r) return null;
+  const t = JSON.parse(r.value) as InstrumentThesis;
+  return t.stage === 'final' ? t : null;
 }
 
 // ---------------------------------------------------------------- the pipeline
@@ -278,27 +294,44 @@ export async function buildThesis(env: Env, o: BuildOpts): Promise<Thesis> {
   const timings: Record<string, number | null> = {};
   const mark = (k: string) => { if (timings[k] === undefined) timings[k] = Date.now() - t0; };
   const lagDays = Number(env.THESIS_PRICE_LAG_DAYS ?? 30);
+  const alias = `q:${VERSION}:${o.kind ?? ''}:${o.query.trim().toLowerCase()}:lag${lagDays}`;
+  const userP = userData(env, o.userId);
+  const newIdFor = () => newId('ths');
+  const fromCache = async (hit: InstrumentThesis) => {
+    const t = withFit(hit, await userP, newIdFor(), true);
+    t.id = await save(env, o.userId, t, hit.key);
+    mark('first_words_ms'); mark('total_ms');
+    t.timings = timings;
+    emit({ type: 'thesis', thesis: t });
+    return t;
+  };
+  if (!o.refresh) {
+    const hit = await cachedByQuery(env, alias);
+    mark('alias_ms');
+    if (hit) return fromCache(hit);
+  }
   emit({ type: 'status', stage: 'resolving' });
-  const [r, user] = await Promise.all([resolve(env, o.query, o.kind, f), userData(env, o.userId)]);
+  // A ticker-like query: start on its price history while Screener resolves it.
+  const memo = new Map<string, Promise<unknown>>();
+  const c: Cache = (key, ttl, load) => {
+    if (!memo.has(key)) memo.set(key, cached(env, key, ttl, load));
+    return memo.get(key) as Promise<never>;
+  };
+  if (/^[A-Za-z][A-Za-z0-9&-]{1,19}$/.test(o.query.trim()) && o.kind !== 'fund' && o.kind !== 'ipo')
+    void c(`px:${o.query.trim().toUpperCase()}:NSE`, 6 * HOUR, () => fetchPriceHistory(o.query.trim(), 'NSE', f)).catch(() => null);
+  const [r, user] = await Promise.all([resolve(env, o.query, o.kind, f, c), userP]);
   mark('resolved_ms');
   const keyOf = (x: Resolved) => (x.kind === 'stock' ? `stock:${x.symbol.toUpperCase()}` : x.kind === 'fund' ? `fund:${x.code}` : `ipo:${x.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60)}`);
   const cacheKey = `thesis:${VERSION}:${keyOf(r)}:lag${lagDays}`;
-  const newIdFor = () => newId('ths');
+  await put(env, alias, cacheKey, 12 * HOUR);
 
   if (!o.refresh) {
     const hit = await cached<InstrumentThesis>(env, cacheKey, 12 * HOUR, async () => null);
-    if (hit && hit.stage === 'final') {
-      const t = withFit(hit, user, newIdFor(), true);
-      t.id = await save(env, o.userId, t, hit.key);
-      mark('first_words_ms'); mark('total_ms');
-      t.timings = timings;
-      emit({ type: 'thesis', thesis: t });
-      return t;
-    }
+    if (hit && hit.stage === 'final') return fromCache(hit);
   }
 
   emit({ type: 'status', stage: 'sources' });
-  const { a, web } = await analyse(env, r, o.query, f, lagDays);
+  const { a, web } = await analyse(env, r, o.query, f, lagDays, c);
   mark('sources_ms');
   const base = dataOnly(a, new Date().toISOString());
   let best = withFit(base, user, newIdFor(), false);

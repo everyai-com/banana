@@ -99,16 +99,20 @@ export async function draftThesis(env: Env, input: LlmInput, opts: DraftOpts = {
     if (upto > sent) { const s = p.text.slice(sent, upto).trim(); sent = upto; if (s) opts.onSentence(s); }
   };
   const stream = client(env, opts.fetch ?? fetch).messages.stream({
-    model, max_tokens: 4000,
+    model, max_tokens: 16000,
     system: [{ type: 'text', text: RULES, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: `Write the thesis from this data.\n${forModel(input)}` }],
+    // Speed first for the draft: no thinking (Haiku 5.5 allows it at effort high or below); the critique thinks.
+    thinking: { type: 'disabled' },
     output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
   }, { signal: opts.signal, timeout: 30_000 });
   stream.on('text', (delta) => { if (firstToken === null) firstToken = Date.now() - t0; raw += delta; flush(false); });
   const msg = await stream.finalMessage();
   raw = textOf(msg) || raw;
   flush(true);
-  return { out: parse(raw), model, ms: Date.now() - t0, first_token_ms: firstToken };
+  const out = parse(raw);
+  if (!out) console.error('thesis draft unparsed', msg.stop_reason, raw.length, raw.slice(-200));
+  return { out, model, ms: Date.now() - t0, first_token_ms: firstToken };
 }
 
 /** A second, stronger model reviews the draft against the facts and returns the corrected thesis. */
@@ -116,10 +120,12 @@ export async function critiqueThesis(env: Env, input: LlmInput, draft: LlmThesis
   const t0 = Date.now();
   const model = opts.model || env.THESIS_CRITIC_MODEL || CRITIC_MODEL;
   const msg = await client(env, opts.fetch ?? fetch).messages.create({
-    model, max_tokens: 6000,
+    model, max_tokens: 16000,
     system: [{ type: 'text', text: `${RULES}\n\nYou are now the reviewer. Check the draft below point by point against the facts: delete or fix any claim the cited facts don't support, any number not copied from a fact, anything that reads as advice, a rating or a forecast, and generic filler. Add a bear point if the draft is one-sided and the facts support one. List what you changed in "issues". Return the corrected thesis.`, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: `Data:\n${forModel(input)}\n\nDraft:\n${JSON.stringify(draft)}` }],
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: CRITIC_SCHEMA } },
   }, { signal: opts.signal, timeout: 45_000 });
-  return { out: parse(textOf(msg)), model, ms: Date.now() - t0 };
+  const out = parse(textOf(msg));
+  if (!out) console.error('thesis critique unparsed', msg.stop_reason, textOf(msg).slice(-200));
+  return { out, model, ms: Date.now() - t0 };
 }

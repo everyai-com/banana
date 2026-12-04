@@ -238,9 +238,27 @@ export async function fetchFundHistory(code: string, f: typeof fetch = fetch): P
 }
 
 export async function searchFunds(q: string, f: typeof fetch = fetch): Promise<{ schemeCode: number; schemeName: string }[]> {
-  const res = await get(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(q)}`, f).catch(() => null);
+  const res = await get(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(q)}`, f, {}, 4000).catch(() => null);
   if (!res?.ok) return [];
   return ((await res.json().catch(() => [])) as { schemeCode: number; schemeName: string }[]).slice(0, 20);
+}
+
+/**
+ * Every growth-option scheme in AMFI's daily NAV file, as {schemeCode, schemeName} ("<name> - Direct Plan - Growth").
+ * The fallback when mfapi's search is slow or empty; about 8,000 rows, cached for a day.
+ */
+export async function fetchAmfiSchemes(f: typeof fetch = fetch): Promise<{ schemeCode: number; schemeName: string }[] | null> {
+  const res = await get('https://portal.amfiindia.com/spages/NAVAll.txt', f, {}, 15000).catch(() => null);
+  if (!res?.ok) return null;
+  const out: { schemeCode: number; schemeName: string }[] = [];
+  for (const line of (await res.text()).split('\n')) {
+    const c = line.trim().split(';');
+    if (c.length < 8 || !/^\d+$/.test(c[0])) continue;
+    const [code, , , name, plan, option] = c;
+    if (!/growth/i.test(`${option} ${option ? '' : name}`)) continue;
+    out.push({ schemeCode: Number(code), schemeName: [name, plan, option].map((x) => x.trim()).filter(Boolean).join(' - ') });
+  }
+  return out.length ? out : null;
 }
 
 // ---------------------------------------------------------------- IPOs

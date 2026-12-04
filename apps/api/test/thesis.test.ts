@@ -178,6 +178,12 @@ describe('POST /v1/thesis (data only)', () => {
     expect(pp.fit.holdings_affected).toContain('UTI Nifty 50 Index Fund - Direct Plan - Growth');
   });
 
+  it("finds a fund through AMFI's scheme list when mfapi's search is down", async () => {
+    const { h, token } = await setup({ mfSearchDown: true });
+    const t = (await h.call('POST', '/v1/thesis', { token, body: { query: 'Parag Parikh Flexi Cap' } })).json;
+    expect(t.instrument?.scheme_code).toBe('122639');
+  });
+
   it('answers 404 for something it cannot find, and 400 for an empty query', async () => {
     const { h, token } = await setup();
     expect((await h.call('POST', '/v1/thesis', { token, body: { query: 'zzqx nothing' } })).status).toBe(404);

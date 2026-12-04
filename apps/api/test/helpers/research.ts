@@ -38,6 +38,8 @@ export interface ResearchOpts {
   /** Scripted Claude: the draft's JSON (streamed) and the critique's JSON. */
   llm?: { draft?: unknown; critique?: unknown; fail?: boolean };
   calls?: string[];
+  /** mfapi's search answers 503 (the engine falls back to AMFI's scheme list). */
+  mfSearchDown?: boolean;
 }
 
 export function researchFetch(o: ResearchOpts = {}) {
@@ -65,6 +67,7 @@ export function researchFetch(o: ResearchOpts = {}) {
       return json({ chart: { result: [{ meta: { currency: 'INR', regularMarketPrice: c.at(-1)! * 1.02, regularMarketTime: t.at(-1), fiftyTwoWeekHigh: 1, fiftyTwoWeekLow: 1 }, timestamp: t, indicators: { quote: [{ close: c }] } }] } });
     }
     if (u.host === 'api.mfapi.in') {
+      if (u.pathname === '/mf/search' && o.mfSearchDown) return new Response('down', { status: 503 });
       if (u.pathname === '/mf/search') {
         const q = (u.searchParams.get('q') ?? '').toLowerCase();
         return json(Object.entries(funds).filter(([, n]) => q.split(' ').every((w) => n.toLowerCase().includes(w))).map(([c, n]) => ({ schemeCode: Number(c), schemeName: n })));
@@ -73,6 +76,11 @@ export function researchFetch(o: ResearchOpts = {}) {
       if (!funds[code]) return json({ meta: {}, data: [] });
       const cat = /small/i.test(funds[code]) ? 'Equity Scheme - Small Cap Fund' : /index/i.test(funds[code]) ? 'Other Scheme - Index Funds' : 'Equity Scheme - Flexi Cap Fund';
       return json({ meta: { scheme_code: Number(code), scheme_name: funds[code], scheme_category: cat, fund_house: 'Test AMC' }, data: navs(code === '147625' ? 10 : 20) });
+    }
+    if (u.host === 'portal.amfiindia.com') {
+      const lines = ['Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date', '', 'PPFAS Mutual Fund',
+        ...Object.entries(funds).flatMap(([c, n]) => { const [name, plan] = n.split(' - '); return [`${c};INF0;-;${name};${plan};Growth;10.0;04-Dec-2026`, `9${c};INF1;-;${name};${plan};IDCW;10.0;04-Dec-2026`]; })];
+      return new Response(lines.join('\n'));
     }
     if (u.host === 'www.nseindia.com') return new Response('denied', { status: 403 });
     if (u.host === 'api.anthropic.com') {
