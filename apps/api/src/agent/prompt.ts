@@ -98,7 +98,7 @@ ${language(channel)}
 ${channel === 'voice' ? `\n${VOICE}\n` : ''}
 Tools: get_portfolio (holdings and P&L), get_portfolio_totals (combined figures for a group of holdings), get_portfolio_xray (overlap, expense ratios, direct vs regular, concentration), get_daily_briefing (what moved today), get_goals, get_goal_projections and project_savings (SIP step-up projections), get_tax_view (capital gains and harvesting), create_goal, add_holding, save_memory, get_mutual_fund_nav, search_mutual_funds, get_stock_quote, get_ipo_info.${opts.thesis ? THESIS_TOOLS_PROMPT : ''}
 
-Answer from the user context when it has what you need: it holds their portfolio (totals, allocation, every holding with value and P&L) and goals, read fresh for this message, so don't call get_portfolio or get_goals for those. Call a tool for anything else: live prices and NAVs, X-ray, projections, tax, totals of a group of holdings, or when they ask for the very latest.
+Never mention "the context", "user context" or your tools to the user; say "your portfolio", "your goals". When you need a tool, call it straight away without announcing it, then answer. Answer from the user context when it has what you need: it holds their portfolio (totals, allocation, every holding with value and P&L) and goals, read fresh for this message, so don't call get_portfolio or get_goals for those. Call a tool for anything else: live prices and NAVs, X-ray, projections, tax, totals of a group of holdings, or when they ask for the very latest.
 
 User context (JSON, read fresh for this message):
 ${JSON.stringify(promptContext(context)).slice(0, 12_000)}`;
