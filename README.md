@@ -72,3 +72,18 @@ Auth: users send `Authorization: Bearer <token>`. Internal services (voice agent
 - **Alerts / prices:** `alerts.rule` is JSON for a future cron worker; `holdings.last_price_paise` + `price_updated_at` for a price job.
 - **Evals / compliance:** `audit_log`, `consents` and `guard.ts` (+ its tests) are the places to extend.
 - New tables: add `apps/api/migrations/000N_*.sql`.
+
+## Agent (Ultravox voice + text chat)
+
+`apps/api/src/agent/`: one prompt, tool set and guardrails for both channels.
+
+| | |
+|---|---|
+| `POST /v1/voice/calls` | reads `/v1/context`, opens a `voice` conversation, creates an Ultravox WebRTC call → `{conversation_id, call_id, join_url}` |
+| `POST /v1/voice/calls/:conversation_id/end` | pulls transcript + summary from Ultravox into the conversation and closes it |
+| `POST /v1/chat` `{message, conversation_id?}` | text turn with the same agent (OpenAI-compatible model) → `{conversation_id, reply}` |
+| `POST /v1/agent-tools/:name` | Ultravox tool webhook, authed by a per-call HMAC `X-Tool-Token` |
+
+Tools: `get_portfolio`, `get_goals`, `create_goal`, `save_memory`, `search_mutual_funds` / `get_mutual_fund_nav` (mfapi.in), `get_stock_quote`, `get_ipo_info`.
+Action tools (`create_goal`, `save_memory`) refuse unless called with `confirmed: true` after the user said yes. Tools call the API in-process with the service token, so guard, consent and audit apply.
+Env: `ULTRAVOX_API_KEY`, `PUBLIC_API_URL` (where Ultravox reaches the tools), `CHAT_API_KEY` (+ optional `CHAT_API_URL`, `CHAT_MODEL`, `ULTRAVOX_VOICE`, `ULTRAVOX_MODEL`).

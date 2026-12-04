@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, inr, session, type Conversation, type Goal, type Summary } from './api';
+import { CallButton } from './CallButton';
 
 export default function App() {
   const [authed, setAuthed] = useState(!!session.get());
@@ -49,6 +50,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
         <h1 className="text-2xl font-bold">🍌 Banana</h1>
         <button className="text-sm text-stone-500" onClick={onLogout}>Sign out</button>
       </header>
+      <CallButton />
       {s && (
         <section className="grid grid-cols-3 gap-4">
           <Stat label="Current value" value={inr(s.value_paise)} />
