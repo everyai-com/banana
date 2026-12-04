@@ -30,3 +30,13 @@ describe('POST /v1/voice/calls', () => {
     expect(r.json?.error).not.toBe('Invalid JSON');
   });
 });
+
+describe('guard message', () => {
+  it('names what was refused in plain words', async () => {
+    const h = harness();
+    const { token } = await h.signup();
+    const r = await h.call('POST', '/v1/vault', { token, body: { kind: 'note', label: 'Tax', value: 'My PAN is ABCPE1234F' } });
+    expect(r.status).toBe(422);
+    expect(r.json.error).toBe('Banana never stores PAN numbers. Please remove it and try again.');
+  });
+});

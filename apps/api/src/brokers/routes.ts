@@ -4,7 +4,7 @@ import type { AppEnv } from '../types';
 import { newId } from '../lib/crypto';
 import { body, fail } from '../lib/http';
 import { audit } from '../lib/audit';
-import { findForbidden } from '../lib/guard';
+import { findForbidden, kindList } from '../lib/guard';
 import { ADAPTERS } from './mock';
 
 const orderSchema = z.object({ connection_id: z.string(), side: z.enum(['buy', 'sell']), symbol: z.string().min(1).max(40), quantity: z.number().positive() });
@@ -40,7 +40,7 @@ export const brokers = new Hono<AppEnv>()
     const conn = await ownConnection(c.env.DB, userId, c.req.param('id'));
     const { content } = z.object({ content: z.string().min(1).max(500_000) }).parse(await c.req.json());
     const found = findForbidden(content);
-    if (found.length) throw fail(422, `Banana never stores ${found.join(', ')}. Remove those columns and try again.`);
+    if (found.length) throw fail(422, `Banana never stores ${kindList(found)}. Remove those columns and try again.`);
     const rows = ADAPTERS[conn.provider].importHoldings(content);
     if (!rows.length) throw fail(400, 'No holdings found in the file');
     const db = c.env.DB;
