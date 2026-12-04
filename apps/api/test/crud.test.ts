@@ -20,3 +20,13 @@ describe('CRUD PATCH works on every table', () => {
     });
   }
 });
+
+describe('POST /v1/voice/calls', () => {
+  it('accepts a request with no body (the call button posted none and got "Invalid JSON")', async () => {
+    const h = harness();
+    const { token } = await h.signup();
+    const r = await h.call('POST', '/v1/voice/calls', { token });
+    // No ULTRAVOX_API_KEY in tests, so it stops at configuration, past body parsing.
+    expect(r.json?.error).not.toBe('Invalid JSON');
+  });
+});

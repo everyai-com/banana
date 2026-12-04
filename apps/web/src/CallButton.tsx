@@ -15,7 +15,7 @@ export function CallButton() {
   async function start() {
     setErr(''); setLines([]); setStatus('connecting');
     try {
-      const r = await api<{ conversation_id: string; join_url: string }>('/v1/voice/calls', { method: 'POST' });
+      const r = await api<{ conversation_id: string; join_url: string }>('/v1/voice/calls', { method: 'POST', json: { mode: 'voice' } });
       convId.current = r.conversation_id;
       const { UltravoxSession } = await import('ultravox-client'); // loaded only when a call starts
       const s = new UltravoxSession();

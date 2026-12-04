@@ -95,7 +95,8 @@ export const agent = new Hono<AppEnv>()
   // Start an Ultravox call: WebRTC for the browser's ultravox-client (joinUrl), or {mode:'text'} for a text-only
   // server WebSocket on the same agent (live evals and tests talk to the real voice agent this way).
   .post('/voice/calls', async (c) => {
-    const b = await body(c, z.object({ mode: z.enum(['voice', 'text']).default('voice') }).partial());
+    // The body is optional: the web call button posts none.
+    const b = await body(c, z.object({ mode: z.enum(['voice', 'text']).default('voice') }).partial(), await c.req.json().catch(() => ({})));
     const { userId } = c.get('auth');
     const api = apiFor(c.env, userId, 'agent:voice');
     const context = (await api('/v1/context')) as { user?: { name?: string } };
