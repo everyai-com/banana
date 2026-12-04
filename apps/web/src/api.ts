@@ -105,6 +105,8 @@ export const Api = {
   memory: () => items<MemoryFact>('/v1/profile/memory'),
   forget: (id: string) => api(`/v1/profile/memory/${id}`, { method: 'DELETE' }),
   audit: () => items<AuditEntry>('/v1/audit'),
+  /** Public: request access (landing page). */
+  joinWaitlist: (b: { email: string; name?: string; source?: string }) => api<{ ok: true }>('/v1/waitlist', { method: 'POST', json: b }),
   chat: (message: string, conversation_id?: string) => api<{ conversation_id: string; reply: string }>('/v1/chat', { method: 'POST', json: { message, conversation_id } }),
   admin: {
     stats: () => api<AdminStats>('/v1/admin/stats'),

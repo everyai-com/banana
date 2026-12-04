@@ -39,7 +39,7 @@ export function CallButton() {
         <div><p className="text-sm font-medium">Talk it through</p>
           <p className="text-xs text-ink-2">{live ? `Live · ${status}` : 'Hindi, English or Hinglish'}</p></div>
         <button onClick={live ? stop : start} aria-label={live ? 'End call' : 'Call Banana'}
-          className={`shrink-0 rounded-full h-10 px-4 text-sm font-semibold transition ${live ? 'bg-loss text-white animate-pulse' : 'bg-ink text-white hover:bg-ink/85'}`}>
+          className={`shrink-0 rounded-full h-10 px-4 text-sm font-semibold transition ${live ? 'bg-loss text-white animate-pulse' : 'bg-ink text-paper hover:opacity-90'}`}>
           {live ? 'End' : '📞 Call'}
         </button>
       </div>

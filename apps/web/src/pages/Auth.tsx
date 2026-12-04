@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { EyeOff, Lock, Wallet } from 'lucide-react';
 import { Api } from '../api';
+import { Logo } from '../App';
 import { Button, ErrorNote, Field, Toggle, cx } from '../ui';
 
 const OPTIONAL = [
@@ -11,24 +13,28 @@ const OPTIONAL = [
 export function Auth({ onDone }: { onDone: () => void }) {
   const [mode, setMode] = useState<'login' | 'signup'>(location.hash.includes('signup') ? 'signup' : 'login');
   return (
-    <div className="min-h-screen grid lg:grid-cols-2">
-      <section className="hidden lg:flex flex-col justify-between bg-ink text-white p-12 relative overflow-hidden">
-        <div className="flex items-center gap-2.5"><span className="grid place-items-center h-10 w-10 rounded-xl bg-banana text-xl">🍌</span><span className="font-semibold text-xl">Banana</span></div>
+    <div className="min-h-dvh grid lg:grid-cols-[1.05fr_1fr]">
+      <section className="grain hidden lg:flex flex-col justify-between bg-hero text-white p-12 relative overflow-hidden">
+        <a href="#" className="relative z-[1] flex items-center gap-2.5 w-fit"><Logo size={40} /><span className="font-semibold text-xl tracking-[-0.02em]">Banana</span></a>
+        <div aria-hidden className="absolute -right-32 -bottom-32 h-[520px] w-[520px] rounded-full bg-[radial-gradient(closest-side,rgba(255,210,63,.25),transparent)]" />
+        <img src="/banana.svg" alt="" aria-hidden className="absolute right-12 bottom-24 h-56 w-56 -rotate-12 opacity-95 drop-shadow-[0_30px_40px_rgba(0,0,0,.5)]" />
         <div className="relative z-[1] max-w-md">
-          <h1 className="text-[44px] leading-[1.05] font-semibold tracking-tight">Money advice that <span className="text-banana">talks back.</span></h1>
-          <p className="text-white/60 mt-5 text-lg">Call, chat or WhatsApp. Banana knows your portfolio and your goals, and explains it in the language you think in.</p>
+          <h1 className="text-[56px] leading-[0.98] font-semibold tracking-[-0.045em]">Money advice that <span className="font-serif italic font-normal tracking-[-0.02em] text-banana">talks back.</span></h1>
+          <p className="text-white/60 mt-5 text-lg leading-relaxed">Call, chat or WhatsApp. Banana knows your portfolio and your goals, and explains them in the language you think in.</p>
         </div>
-        <div className="flex gap-6 text-sm text-white/50"><span>🔒 Vault encrypted</span><span>🇮🇳 Built for India</span><span>No PAN or Aadhaar, ever</span></div>
-        <div className="absolute -right-24 -bottom-24 h-96 w-96 rounded-full bg-banana/15" />
-        <div className="absolute right-24 top-32 h-40 w-40 rounded-full bg-banana/10" />
+        <ul className="relative z-[1] flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/55">
+          <li className="flex items-center gap-2"><Lock size={15} className="text-banana" />Vault encrypted</li>
+          <li className="flex items-center gap-2"><EyeOff size={15} className="text-banana" />No PAN or Aadhaar, ever</li>
+          <li className="flex items-center gap-2"><Wallet size={15} className="text-banana" />Can't move your money</li>
+        </ul>
       </section>
-      <section className="grid place-items-center p-6">
-        <div className="w-full max-w-[400px]">
-          <div className="lg:hidden text-center mb-8"><div className="text-5xl">🍌</div><p className="font-semibold text-xl mt-2">Banana</p></div>
+      <section className="grid place-items-center p-6 pt-[max(1.5rem,env(safe-area-inset-top))]">
+        <div className="w-full max-w-[400px] animate-rise">
+          <a href="#" className="lg:hidden flex flex-col items-center mb-10"><Logo size={64} /><p className="font-semibold text-xl mt-3 tracking-[-0.02em]">Banana</p></a>
           {mode === 'login' ? <Login onDone={onDone} /> : <Signup onDone={onDone} />}
           <p className="text-sm text-ink-2 text-center mt-6">
             {mode === 'login' ? 'New to Banana? ' : 'Have an account? '}
-            <button className="font-medium text-ink underline underline-offset-4 decoration-banana decoration-2" onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>
+            <button className="font-semibold text-ink underline underline-offset-4 decoration-banana decoration-2 hover:decoration-ink transition" onClick={() => { const m = mode === 'login' ? 'signup' : 'login'; history.replaceState(null, '', `#/${m}`); setMode(m); }}>
               {mode === 'login' ? 'Create an account' : 'Sign in'}</button>
           </p>
         </div>
@@ -44,11 +50,11 @@ function Login({ onDone }: { onDone: () => void }) {
       e.preventDefault(); setBusy(true); setErr('');
       try { await Api.login(email, password); onDone(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
     }}>
-      <div className="mb-6"><h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2><p className="text-ink-2 text-sm mt-1">Sign in to see your money.</p></div>
+      <div className="mb-6"><h2 className="text-3xl display">Welcome back</h2><p className="text-ink-2 text-sm mt-1">Sign in to see your money.</p></div>
       <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
       <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       <ErrorNote msg={err} />
-      <Button className="w-full h-11" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+      <Button className="w-full h-12" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
     </form>
   );
 }
@@ -75,22 +81,22 @@ function Signup({ onDone }: { onDone: () => void }) {
     <div>
       <ol className="flex gap-2 mb-8">
         {steps.map((s, i) => (
-          <li key={s} className="flex-1"><div className={cx('h-1 rounded-full', i <= step ? 'bg-ink' : 'bg-line')} />
+          <li key={s} className="flex-1"><div className={cx('h-1 rounded-full transition-colors duration-500', i <= step ? 'bg-ink' : 'bg-line')} />
             <p className={cx('text-xs mt-2', i === step ? 'text-ink font-medium' : 'text-ink-3')}>{i + 1}. {s}</p></li>
         ))}
       </ol>
       {step === 0 && (
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); setStep(1); }}>
-          <h2 className="text-2xl font-semibold tracking-tight mb-4">Create your account</h2>
+          <h2 className="text-3xl display mb-4">Create your account</h2>
           <Field label="Your name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <Field label="Email" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
           <Field label="Password" type="password" required minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} hint="At least 8 characters" />
-          <Button className="w-full h-11">Continue</Button>
+          <Button className="w-full h-12">Continue</Button>
         </form>
       )}
       {step === 1 && (
         <div className="space-y-4">
-          <div><h2 className="text-2xl font-semibold tracking-tight">You're in control</h2><p className="text-ink-2 text-sm mt-1">Choose what Banana may do. Change any of this later in Settings.</p></div>
+          <div><h2 className="text-3xl display">You're in control</h2><p className="text-ink-2 text-sm mt-1">Choose what Banana may do. Change any of this later in Settings.</p></div>
           <div className="rounded-2xl border border-line bg-card divide-y divide-line">
             {OPTIONAL.map((o) => (
               <div key={o.id} className="flex gap-4 p-4"><div className="flex-1"><p className="text-sm font-medium">{o.title}</p><p className="text-xs text-ink-3 mt-0.5">{o.body}</p></div>
@@ -105,13 +111,13 @@ function Signup({ onDone }: { onDone: () => void }) {
       )}
       {step === 2 && (
         <div className="space-y-4">
-          <div><h2 className="text-2xl font-semibold tracking-tight">How do you feel about risk?</h2><p className="text-ink-2 text-sm mt-1">This shapes how Banana talks about ups and downs.</p></div>
+          <div><h2 className="text-3xl display">How do you feel about risk?</h2><p className="text-ink-2 text-sm mt-1">This shapes how Banana talks about ups and downs.</p></div>
           {[['conservative', '🛡️', 'Keep it safe', 'A dip would keep me up at night'], ['moderate', '⚖️', 'Balanced', 'Some ups and downs are fine'], ['aggressive', '🚀', 'Growth first', 'I can ride out big swings']].map(([id, icon, t, s]) => (
-            <button key={id} onClick={() => setRisk(id)} className={cx('w-full text-left flex items-center gap-4 rounded-2xl border p-4 transition', risk === id ? 'border-ink bg-banana-soft' : 'border-line bg-card hover:border-ink-3')}>
+            <button key={id} onClick={() => setRisk(id)} className={cx('press w-full text-left flex items-center gap-4 rounded-2xl border p-4', risk === id ? 'border-ink bg-banana-soft' : 'border-line bg-card hover:border-ink-3')}>
               <span className="text-2xl">{icon}</span><span><span className="block text-sm font-medium">{t}</span><span className="block text-xs text-ink-3">{s}</span></span>
             </button>
           ))}
-          <Button className="w-full h-11" onClick={async () => { await Api.updateProfile({ risk_profile: risk }).catch(() => {}); onDone(); }}>Go to my dashboard</Button>
+          <Button className="w-full h-12" onClick={async () => { await Api.updateProfile({ risk_profile: risk }).catch(() => {}); onDone(); }}>Go to my dashboard</Button>
         </div>
       )}
     </div>

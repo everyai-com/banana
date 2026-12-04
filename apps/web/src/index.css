@@ -1,24 +1,136 @@
+@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource/instrument-serif/latin-400-italic.css";
 @import "tailwindcss";
 
-/* Banana tokens: warm paper, deep ink, banana yellow accent. Gains green, losses red, never yellow. */
+/* Dark mode follows <html data-theme="dark">, which theme.ts sets from the saved choice or the OS. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
+  Banana design tokens.
+  Warm paper, deep ink, banana yellow as the one accent. Gains green, losses red, never yellow.
+  Every colour is a CSS variable so [data-theme=dark] can re-step it; components never use raw hex.
+*/
 @theme {
-  --color-paper: #FBF8F1;
-  --color-card: #FFFFFF;
-  --color-ink: #1C1A14;
-  --color-ink-2: #5E594C;
-  --color-ink-3: #9A9482;
+  /* Surfaces */
+  --color-paper: #FBF8F1;        /* app canvas */
+  --color-card: #FFFFFF;         /* raised surface */
+  --color-sunken: #F4F0E5;       /* wells, table heads, inputs at rest */
+  --color-hero: #15130E;         /* the one always-dark surface (portfolio hero, landing bands) */
+  /* Ink */
+  --color-ink: #1A1813;
+  --color-ink-2: #5A5547;
+  --color-ink-3: #7A7462;
   --color-line: #ECE6D6;
+  --color-line-strong: #DCD4BF;
+  /* Accent */
   --color-banana: #FFD23F;
   --color-banana-soft: #FFF4CC;
-  --color-banana-deep: #B8860B;
-  --color-gain: #1F8A4C;
-  --color-gain-soft: #E5F4EA;
-  --color-loss: #C8372D;
-  --color-loss-soft: #FBE9E7;
-  --color-c1: #FFD23F; --color-c2: #1C1A14; --color-c3: #6C8EBF; --color-c4: #3FA77A; --color-c5: #E58A4E; --color-c6: #B49FDC;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --radius-card: 20px;
+  --color-banana-deep: #8A6400;  /* banana-coloured text on light surfaces */
+  /* Polarity */
+  --color-gain: #17804A;
+  --color-gain-soft: #E3F3E8;
+  --color-loss: #C4362C;
+  --color-loss-soft: #FBE8E5;
+  /* Chart categorical slots, in fixed order (validated: scripts/validate_palette, light on #FFF) */
+  --color-c1: #E0A800; --color-c2: #2F6FDB; --color-c3: #E0662A; --color-c4: #0F9F77; --color-c5: #7C5CE0; --color-c6: #D9558C;
+  --color-c-other: #A39C88;
+
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+
+  /* Type scale (px): 12 13 15 17 20 26 34 44 60 */
+  --text-2xs: 11px; --text-2xs--line-height: 14px;
+  --text-xs: 12px; --text-xs--line-height: 16px;
+  --text-sm: 13px; --text-sm--line-height: 18px;
+  --text-base: 15px; --text-base--line-height: 22px;
+  --text-lg: 17px; --text-lg--line-height: 24px;
+  --text-xl: 20px; --text-xl--line-height: 26px;
+  --text-2xl: 26px; --text-2xl--line-height: 32px;
+  --text-3xl: 34px; --text-3xl--line-height: 40px;
+  --text-4xl: 44px; --text-4xl--line-height: 48px;
+  --text-5xl: 60px; --text-5xl--line-height: 62px;
+
+  --radius-card: 22px;
+  --shadow-card: 0 1px 0 rgba(26, 24, 19, 0.03), 0 1px 3px rgba(26, 24, 19, 0.04);
+  --shadow-pop: 0 1px 2px rgba(26, 24, 19, 0.06), 0 12px 32px -8px rgba(26, 24, 19, 0.18);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-rise: rise 520ms var(--ease-out) both;
+  --animate-fade: fade 360ms ease-out both;
+  --animate-pop: pop 380ms var(--ease-spring) both;
+
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 }
 
-body { background: var(--color-paper); color: var(--color-ink); font-feature-settings: "tnum" 1, "cv11" 1; -webkit-font-smoothing: antialiased; }
-.num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+[data-theme=dark] {
+  color-scheme: dark;
+  --color-paper: #0D0C09;
+  --color-card: #17150F;
+  --color-sunken: #1F1C15;
+  --color-hero: #1B1812;
+  --color-ink: #F5F0E2;
+  --color-ink-2: #BDB5A0;
+  --color-ink-3: #8F8873;
+  --color-line: #29251C;
+  --color-line-strong: #3A3529;
+  --color-banana: #FFD23F;
+  --color-banana-soft: #2A2311;
+  --color-banana-deep: #FFD86A;
+  --color-gain: #41D08A;
+  --color-gain-soft: #10281B;
+  --color-loss: #FF6E62;
+  --color-loss-soft: #301512;
+  /* validated dark steps on #17150F */
+  --color-c1: #C29100; --color-c2: #4C8DF0; --color-c3: #D9692F; --color-c4: #1FAF86; --color-c5: #9A80F2; --color-c6: #E25F9A;
+  --color-c-other: #6E685A;
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.02);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 16px 40px -8px rgba(0, 0, 0, 0.7);
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; }
+  body {
+    background: var(--color-paper); color: var(--color-ink);
+    font-feature-settings: "cv11" 1, "ss01" 1; font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+  ::selection { background: var(--color-banana); color: #1A1813; }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: 10px; }
+  button, a { -webkit-user-select: none; user-select: none; }
+}
+
+@utility num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+@utility display { font-weight: 640; letter-spacing: -0.035em; }
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+/* Stagger children in: give a parent .stagger and each direct child rises a beat after the last. */
+@utility stagger {
+  & > * { animation: var(--animate-rise); }
+  & > *:nth-child(2) { animation-delay: 50ms; } & > *:nth-child(3) { animation-delay: 100ms; }
+  & > *:nth-child(4) { animation-delay: 150ms; } & > *:nth-child(5) { animation-delay: 200ms; }
+  & > *:nth-child(n+6) { animation-delay: 250ms; }
+}
+/* Press feedback for anything tappable. */
+@utility press { transition: transform 160ms var(--ease-out), background-color 160ms, color 160ms, border-color 160ms, opacity 160ms; &:active:not(:disabled) { transform: scale(0.97); } }
+
+/* Skeleton shimmer */
+.skeleton {
+  background: linear-gradient(90deg, var(--color-sunken) 0%, color-mix(in oklab, var(--color-sunken), var(--color-line-strong) 55%) 50%, var(--color-sunken) 100%);
+  background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+
+/* Grain for the dark hero surfaces, so flat black reads as material. */
+.grain { position: relative; isolation: isolate; }
+.grain::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0.08; mix-blend-mode: overlay; border-radius: inherit;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+}

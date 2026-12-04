@@ -16,13 +16,13 @@ export function Apps() {
   return (
     <div>
       <PageHead title="Connected apps" sub="Banana never asks for bank, demat or broker passwords. Imports are read-only." />
-      {!data ? <Skeleton className="h-60" /> : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {!data ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-52" />)}</div> : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 stagger">
           {Object.entries(PROVIDERS).map(([id, p]) => {
             const c = byProvider.get(id), on = c?.status === 'connected';
             return (
               <Card key={id} className="flex flex-col">
-                <div className="flex items-start justify-between mb-3"><span className="grid place-items-center h-11 w-11 rounded-2xl bg-paper text-xl">{p.icon}</span>
+                <div className="flex items-start justify-between mb-3"><span className="grid place-items-center h-11 w-11 rounded-2xl bg-sunken text-xl">{p.icon}</span>
                   {c && <Pill tone={on ? 'gain' : c.status === 'error' ? 'loss' : 'neutral'}>{c.status}</Pill>}</div>
                 <p className="font-semibold">{p.name}</p><p className="text-sm text-ink-3 mt-1 flex-1">{p.blurb}</p>
                 {c?.detail && on && <p className="text-xs text-ink-2 mt-3">{c.detail} · synced {when(c.last_sync_at)}</p>}
