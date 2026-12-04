@@ -10,6 +10,13 @@ export interface Env {
   CHAT_API_KEY?: string;   // OpenAI-compatible chat completions, for /v1/chat
   CHAT_API_URL?: string;
   CHAT_MODEL?: string;
+  /** WhatsApp Cloud API */
+  WHATSAPP_VERIFY_TOKEN?: string;
+  WHATSAPP_APP_SECRET?: string;
+  WHATSAPP_ACCESS_TOKEN?: string;
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+  /** "true" to allow real order execution through a broker. Off by default. */
+  FEATURE_ORDER_EXECUTION?: string;
 }
 
 export type Actor = 'user' | 'agent:voice' | 'agent:chat' | 'agent:whatsapp' | 'system' | 'service';
