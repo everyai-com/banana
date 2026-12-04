@@ -4,6 +4,7 @@ import { Api, CHANNEL_LABEL, compactInr, convTitle, inr, pct, when, type Holding
 import { PnlBars, SplitBar } from '../charts';
 import { Insights } from '../insights/Insights';
 import { InstallBanner } from '../InstallPrompt';
+import { NudgeCard } from '../nudges/NudgeCard';
 import { ASSET_LABEL, Card, CardHead, Donut, Empty, LinkButton, Pill, Progress, Segmented, SkLine, Skeleton, assetColors, cx, useCountUp, useLoad } from '../ui';
 
 const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', web: 'In app', email: 'Email', sms: 'SMS', push: 'Push' };
@@ -35,6 +36,9 @@ export function Overview({ me }: { me: Me }) {
         <div><p className="text-ink-2 text-sm">{greet}, {me.name.split(' ')[0]}</p><h1 className="text-2xl sm:text-3xl display mt-0.5">Your portfolio</h1></div>
         <span className="hidden sm:block"><LinkButton href="#/calls/new" variant="outline"><MessageCircle size={16} />Ask Banana</LinkButton></span>
       </header>
+
+      {/* What Banana noticed today (or the nudge a push notification opened, #/nudge/<id>). */}
+      <NudgeCard />
 
       <InstallBanner />
 

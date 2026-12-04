@@ -81,6 +81,12 @@ export interface AdminUser { id: string; name: string; email: string; role: Role
 export interface WaitlistEntry { id: string; email: string | null; phone?: string | null; note?: string | null; name: string | null; source: string | null; status: string; created_at: string }
 export interface AdminConversation extends ConversationFull { user_name: string; user_id: string; message_count: number }
 
+/** Something Banana noticed and reached out about (at most one a day). */
+export interface Nudge {
+  id: string; date: string; kind: string; label: string; title: string; body: string; opener: string;
+  facts: Record<string, any>; status: 'new' | 'seen' | 'acted' | 'dismissed'; route: string; created_at: string; note: string;
+}
+
 type Items<T> = { items: T[] };
 const items = <T,>(p: string) => api<Items<T>>(p).then((r) => r.items);
 
@@ -112,6 +118,9 @@ export const Api = {
   memory: () => items<MemoryFact>('/v1/profile/memory'),
   forget: (id: string) => api(`/v1/profile/memory/${id}`, { method: 'DELETE' }),
   audit: () => items<AuditEntry>('/v1/audit'),
+  nudges: () => api<{ today: Nudge | null; items: Nudge[] }>('/v1/nudges'),
+  nudge: (id: string) => api<Nudge>(`/v1/nudges/${id}`),
+  nudgeAction: (id: string, action: 'seen' | 'dismiss') => api(`/v1/nudges/${id}/${action}`, { method: 'POST' }),
   /** Public: request access (landing page). */
   joinWaitlist: (b: { email: string; name?: string; source?: string }) => api<{ ok: true }>('/v1/waitlist', { method: 'POST', json: b }),
   chat: (message: string, conversation_id?: string) => api<{ conversation_id: string; reply: string }>('/v1/chat', { method: 'POST', json: { message, conversation_id } }),

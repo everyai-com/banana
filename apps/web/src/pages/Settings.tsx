@@ -6,7 +6,7 @@ import { ThemeSwitch } from '../ThemeSwitch';
 import { Button, Card, CardHead, Empty, ErrorNote, Field, PageHead, Pill, Skeleton, Toggle, useLoad } from '../ui';
 
 const CONSENTS = [
-  ['call_recording', 'Call recording and transcripts'], ['memory', 'Long-term memory'], ['whatsapp_messages', 'WhatsApp messages'], ['marketing', 'Product updates'],
+  ['nudges', 'Banana reaches out first (nudges)'], ['call_recording', 'Call recording and transcripts'], ['memory', 'Long-term memory'], ['whatsapp_messages', 'WhatsApp messages'], ['marketing', 'Product updates'],
 ] as const;
 
 const VAULT_KINDS: [string, string][] = [
@@ -21,7 +21,8 @@ export function Settings({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const memory = useLoad(Api.memory);
   const audit = useLoad(Api.audit);
   const [saving, setSaving] = useState<string>();
-  const granted = (p: string) => consents.data?.find((c) => c.purpose === p)?.granted === 1;
+  // Nudges are on until turned off; everything else needs a yes.
+  const granted = (p: string) => { const g = consents.data?.find((c) => c.purpose === p)?.granted; return p === 'nudges' ? g !== 0 : g === 1; };
   const pr = profile.data;
   const inst = useInstall();
   return (
