@@ -113,6 +113,14 @@ describe('tax view', () => {
     expect(t.harvesting.losses.holdings[0]).toMatchObject({ name: 'Loser Ltd', term: 'short', loss_rupees: 20000 });
     expect(t.unrealised.by_holding.find((h) => h.name.includes('Bond'))).toMatchObject({ class: 'debt', taxed_at_slab: true });
   });
+  it('leaves FDs, PPF and other interest products out of capital gains', () => {
+    const t = taxView([
+      { asset_type: 'fd', symbol: null, name: 'SBI FD', quantity: 1, avg_cost_paise: 200000_00, last_price_paise: 214200_00 },
+      { asset_type: 'ppf', symbol: null, name: 'PPF', quantity: 1, avg_cost_paise: 100_00, last_price_paise: 120_00 },
+    ], [], '2026-12-05');
+    expect(t.unrealised.by_holding).toEqual([]);
+    expect(t.unrealised.other_rupees).toBe(0);
+  });
   it('flags lots about to turn long-term and estimated dates', () => {
     const t = taxView([{ asset_type: 'equity', symbol: 'A', name: 'A Ltd', quantity: 10, avg_cost_paise: 100, last_price_paise: 200, created_at: '2025-12-20 10:00:00' }], [], '2026-12-05');
     const h = t.unrealised.by_holding[0];
