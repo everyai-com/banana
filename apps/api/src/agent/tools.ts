@@ -214,14 +214,15 @@ export const TOOLS: ToolDef[] = [
     name: 'get_investment_thesis',
     description: 'Research thesis on one stock, mutual fund or IPO: the bull case and the bear case, red flags (surveillance, look-alike names, debt, losses, promoter selling), '
       + 'valuation against its own history and peers, a range of past 1-year returns, and how it fits this user\'s portfolio, goals and risk profile. Every figure is sourced. '
-      + 'Research and education, never a buy/sell call or a price target. Tell the user the full thesis is on their Thesis screen.',
+      + 'Research and education, never a buy/sell call or a price target. Tell the user the full thesis is on their Thesis screen. '
+      + 'On a call, say a quick "one sec, pulling up the research" before calling it.',
     params: {
       query: { type: 'string', description: 'NSE symbol, company name, fund name or scheme code, or "<name> IPO", e.g. "RELIANCE", "Parag Parikh Flexi Cap"', required: true },
       kind: { type: 'string', description: 'stock | fund | ipo, if known' },
     },
     timeout: '25s',
     run: async (a, api, channel) => {
-      const t = (await api('/v1/thesis', { method: 'POST', json: { query: String(a.query), kind: a.kind || undefined, deadline_ms: 9000 } })) as any;
+      const t = (await api('/v1/thesis', { method: 'POST', json: { query: String(a.query), kind: a.kind || undefined, deadline_ms: channel === 'voice' ? 6500 : 9000 } })) as any;
       const texts = (ps: any[] = []) => ps.map((p) => p.text);
       // Compact: the model quotes figures from these; sources and the rest are on the Thesis screen.
       const facts = (n: number) => (t.facts as any[]).filter((f) => !f.quote_only && !f.label.startsWith('News: ') && f.label !== 'About the company').slice(0, n)
