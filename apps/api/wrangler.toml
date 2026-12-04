@@ -3,6 +3,11 @@ main = "src/index.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Run next to D1: a request makes several sequential D1 round-trips (session, then data; chat makes ~10),
+# and each one from a far edge costs ~350ms.
+[placement]
+mode = "smart"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "banana"
