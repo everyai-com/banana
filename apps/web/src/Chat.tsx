@@ -4,6 +4,7 @@
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { streamChat, type Citation, type Message } from './api';
+import { ArrowUp, Check, X } from 'lucide-react';
 import { cx, ErrorNote } from './ui';
 
 type Tool = { name: string; status: 'running' | 'done' | 'error' };
@@ -83,33 +84,44 @@ export function Chat({ id, messages = [], onConversation, suggestions = SUGGESTI
   }
 
   return (
-    <div className="flex flex-col min-h-[50vh]">
-      {!turns.length ? (
-        <div className="flex-1 grid place-items-center text-center py-8">
-          <div>
-            <p className="text-4xl mb-3" aria-hidden>🍌</p>
-            <p className="font-semibold text-lg">Kya scene hai? Ask me anything about your money.</p>
-            <p className="text-ink-3 text-sm mt-1">English, Hindi or Hinglish. I'll pull your real numbers.</p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2 max-w-xl mx-auto">
-              {suggestions.map((s) => (
-                <button key={s} onClick={() => send(s)} disabled={busy}
-                  className="rounded-full border border-line bg-card px-3.5 h-9 text-sm hover:border-ink hover:bg-sunken transition">{s}</button>
-              ))}
+    // Desktop: the thread scrolls inside its card and the composer sits at the card's foot.
+    // Phone: the page scrolls and the composer sticks just above the bottom nav (--bottom-nav-h).
+    <div className="flex flex-col min-h-[50vh] lg:min-h-0 lg:h-full">
+      <div className="flex-1 lg:min-h-0 lg:overflow-y-auto overscroll-contain lg:-mx-6 lg:px-6 lg:pt-3 lg:pb-2 lg:[mask-image:linear-gradient(to_bottom,transparent,black_20px)]">
+        {!turns.length ? (
+          <div className="grid place-items-center text-center py-8 sm:py-12 h-full animate-fade">
+            <div>
+              <img src="/banana.svg" alt="" aria-hidden className="mx-auto h-14 w-14 -rotate-[8deg] mb-4 drop-shadow-[0_8px_16px_rgba(138,100,0,.25)]" />
+              <p className="text-xl display">Kya scene hai?</p>
+              <p className="text-ink-2 mt-1">Ask me anything about your money. English, Hindi or Hinglish; I'll pull your real numbers.</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-2 max-w-xl mx-auto [&>*:nth-child(n+5)]:hidden sm:[&>*:nth-child(n+5)]:inline-flex">
+                {suggestions.map((s) => (
+                  <button key={s} onClick={() => send(s)} disabled={busy}
+                    className="press inline-flex items-center rounded-full border border-line-strong bg-card px-3.5 h-9 text-sm text-ink-2 hover:text-ink hover:border-ink-3 hover:bg-sunken">{s}</button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <ol className="space-y-4 flex-1" aria-live="polite">
-          {turns.map((t) => <TurnView key={t.key} turn={t} />)}
-        </ol>
-      )}
-      <div ref={end} />
-      <form className="mt-6 pt-4 border-t border-line flex gap-2 sticky bottom-0 bg-card" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message Banana…" aria-label="Message Banana" disabled={busy} autoFocus={!id}
-          className="flex-1 min-w-0 h-11 rounded-xl border border-line bg-card px-3.5 text-[15px] outline-none focus:border-ink focus:ring-4 focus:ring-banana/40" />
-        <button disabled={busy || !text.trim()} className="rounded-xl h-11 px-4 bg-ink text-paper text-sm font-semibold disabled:opacity-40">{busy ? '…' : 'Send'}</button>
-      </form>
-      <div className="mt-2"><ErrorNote msg={err} /></div>
+        ) : (
+          <ol className="space-y-5" aria-live="polite">
+            {turns.map((t) => <TurnView key={t.key} turn={t} />)}
+          </ol>
+        )}
+        <div ref={end} className="scroll-mb-[calc(var(--bottom-nav-h)+5rem)] lg:scroll-mb-0" />
+      </div>
+      <div className="sticky bottom-[var(--bottom-nav-h)] lg:static z-10 -mx-5 sm:-mx-6 px-5 sm:px-6 pt-3 pb-3 lg:pb-0 bg-card
+        before:content-[''] before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-gradient-to-t before:from-card before:to-transparent before:pointer-events-none lg:before:hidden lg:border-t lg:border-line lg:mt-2">
+        <form className="flex items-center gap-2 rounded-full border border-line-strong bg-card pl-4 pr-1.5 h-12 transition focus-within:border-ink focus-within:ring-4 focus-within:ring-banana/35"
+          onSubmit={(e) => { e.preventDefault(); void send(text); }}>
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message Banana…" aria-label="Message Banana" disabled={busy} autoFocus={!id}
+            enterKeyHint="send" className="flex-1 min-w-0 bg-transparent text-base outline-none placeholder:text-ink-3/80" />
+          <button aria-label="Send" title="Send" disabled={busy || !text.trim()}
+            className="press grid place-items-center h-9 w-9 shrink-0 rounded-full bg-ink text-paper disabled:bg-line-strong disabled:text-ink-3">
+            {busy ? <span className="h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <ArrowUp size={18} strokeWidth={2.4} />}
+          </button>
+        </form>
+        <div className={cx(err && 'mt-2')}><ErrorNote msg={err} /></div>
+      </div>
     </div>
   );
 }
@@ -117,30 +129,32 @@ export function Chat({ id, messages = [], onConversation, suggestions = SUGGESTI
 function TurnView({ turn: t }: { turn: Turn }) {
   if (t.role === 'user')
     return (
-      <li className="flex flex-col items-end ml-auto max-w-[85%]">
-        <p className="rounded-2xl rounded-br-md bg-ink text-paper px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">{t.content}</p>
+      <li className="flex flex-col items-end ml-auto max-w-[85%] animate-rise">
+        <p className="rounded-[20px] rounded-br-md bg-ink text-paper px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap">{t.content}</p>
       </li>
     );
   return (
-    <li className="flex flex-col items-start max-w-[92%]">
-      <span className="text-[11px] text-ink-3 mb-1">🍌 Banana</span>
+    <li className="flex flex-col items-start max-w-[92%] sm:max-w-[85%] animate-rise">
+      <span className="text-xs font-medium text-ink-3 mb-1.5">🍌 Banana</span>
       {!!t.tools?.length && (
         <div className="flex flex-wrap gap-1.5 mb-1.5" aria-label="What Banana looked up">
           {t.tools.map((x, i) => (
-            <span key={i} className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 h-6 text-[11px] border',
-              x.status === 'running' ? 'border-banana bg-banana-soft text-ink' : x.status === 'error' ? 'border-line text-ink-3 line-through' : 'border-line text-ink-2')}>
-              {x.status === 'running' ? <span className="h-1.5 w-1.5 rounded-full bg-ink animate-pulse" /> : x.status === 'done' ? '✓' : '·'} {toolLabel(x.name)}
+            <span key={i} className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 h-6 text-xs font-medium transition-colors',
+              x.status === 'running' ? 'skeleton text-ink' : x.status === 'error' ? 'bg-sunken text-ink-3 line-through' : 'bg-sunken text-ink-2')}>
+              {x.status === 'running' ? <span className="h-1.5 w-1.5 rounded-full bg-banana-deep animate-pulse" /> : x.status === 'done' ? <Check size={12} strokeWidth={3} className="text-gain" /> : <X size={12} />}
+              {toolLabel(x.name)}
             </span>
           ))}
         </div>
       )}
-      <div className="rounded-2xl rounded-bl-md bg-banana-soft px-4 py-2.5 text-sm leading-relaxed min-w-[3rem]">
-        {t.content ? <Rich text={t.content} citations={t.citations} /> : t.live ? <Dots /> : null}
-        {t.live && t.content && <span className="inline-block w-1.5 h-4 align-middle bg-ink/60 animate-pulse ml-0.5" />}
+      <div className="rounded-[20px] rounded-bl-md bg-banana-soft px-4 py-3 text-[15px] leading-relaxed min-w-[3rem]">
+        {t.content ? <Rich text={t.content} citations={t.citations} tail={t.live ? <Caret /> : null} /> : t.live ? <Dots /> : null}
       </div>
     </li>
   );
 }
+
+const Caret = () => <span aria-hidden className="inline-block w-[3px] h-4 rounded-full align-[-2px] bg-banana-deep animate-pulse ml-1" />;
 
 const Dots = () => (
   <span className="flex gap-1 py-1" aria-label="Banana is typing">
@@ -148,16 +162,28 @@ const Dots = () => (
   </span>
 );
 
+const BULLET = /^\s*[-*•]\s/;
+
 /** A small Markdown subset (paragraphs, "- " bullets, **bold**) with cited rupee figures marked. */
-function Rich({ text, citations = [] }: { text: string; citations?: Citation[] }) {
+function Rich({ text, citations = [], tail }: { text: string; citations?: Citation[]; tail?: ReactNode }) {
   const blocks = text.trim().split(/\n{2,}/);
+  // `tail` (the streaming caret) goes at the end of the very last line, not on a line of its own.
+  const lastBlock = blocks.length - 1;
   return (
     <>
-      {blocks.map((b, i) => {
-        const lines = b.split('\n');
-        if (lines.every((l) => /^\s*[-*•]\s/.test(l)))
-          return <ul key={i} className="list-disc pl-5 my-1.5 space-y-0.5">{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\s*[-*•]\s/, ''), citations)}</li>)}</ul>;
-        return <p key={i} className={cx(i > 0 && 'mt-2')}>{lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l, citations)}</Fragment>)}</p>;
+      {blocks.flatMap((b, i) => {
+        // A block can mix a lead-in line with bullets ("Two levers:\n- …\n- …"): split it into runs.
+        const runs: { bullet: boolean; lines: string[] }[] = [];
+        for (const l of b.split('\n')) {
+          const bullet = BULLET.test(l), last = runs[runs.length - 1];
+          if (last && last.bullet === bullet) last.lines.push(l); else runs.push({ bullet, lines: [l] });
+        }
+        return runs.map((r, j) => {
+          const end = (k: number) => (i === lastBlock && j === runs.length - 1 && k === r.lines.length - 1 ? tail : null);
+          return r.bullet
+            ? <ul key={`${i}-${j}`} className="list-disc marker:text-banana-deep pl-5 my-1.5 space-y-1">{r.lines.map((l, k) => <li key={k}>{inline(l.replace(BULLET, ''), citations)}{end(k)}</li>)}</ul>
+            : <p key={`${i}-${j}`} className={cx((i > 0 || j > 0) && 'mt-2')}>{r.lines.map((l, k) => <Fragment key={k}>{k > 0 && <br />}{inline(l, citations)}{end(k)}</Fragment>)}</p>;
+        });
       })}
     </>
   );
@@ -179,7 +205,7 @@ function cite(s: string, citations: Citation[], k: number): ReactNode[] {
     const c = citations.find((x) => x.figure === part);
     return c
       ? <abbr key={`${k}-${i}`} title={sourceLabel(c)} tabIndex={0}
-          className="no-underline rounded px-0.5 bg-card/70 border-b border-dotted border-ink-3 cursor-help">{part}</abbr>
+          className="no-underline rounded-[5px] px-1 -mx-0.5 bg-card/80 font-semibold border-b border-dotted border-banana-deep cursor-help focus-visible:outline-2">{part}</abbr>
       : part;
   });
 }
