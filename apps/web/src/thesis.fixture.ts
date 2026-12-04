@@ -30,7 +30,7 @@ export const THESIS: Thesis = {
     { id: 'F9', label: 'Net profit growth', display: '18%', value: 18, source: src('HDFC Bank annual report'), as_of: '2026-03-31' },
     { id: 'F10', label: 'Held by your funds', display: '2 funds', value: 2, source: { name: 'Fund factsheets', url: '#/overview' }, as_of: '2026-11-30' },
   ],
-  verification: { checked: 9, removed: 0, model: null, llm: false },
+  verification: { checked: 9, removed: 0, model: null, llm: false }, price_data_as_of: '2026-11-04', stage: 'final',
   disclaimer: 'SAMPLE DATA for design only.', legal_note: 'Research and education, not investment advice.', created_at: '2026-12-04', updated_at: '2026-12-04', cached: true,
 };
 export const LIST: ThesisListItem[] = [

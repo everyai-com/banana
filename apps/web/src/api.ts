@@ -58,7 +58,12 @@ export interface Conversation { id: string; channel: string; summary: string | n
 
 // ---- Dashboard types ----
 export type Role = 'user' | 'admin';
-export interface Me { id: string; name: string; email: string; phone: string | null; locale: string; role: Role; created_at: string }
+export interface Me { id: string; name: string; email: string; phone: string | null; locale: string; role: Role; created_at: string; features?: { thesis?: boolean } }
+/**
+ * Research (theses) is behind FEATURE_THESIS until the legal call: hidden for regular users, on for admins and the demo account.
+ * The API's `features.thesis` decides; until it sends one, admins and the demo account see it.
+ */
+export const canResearch = (me: Me) => me.features?.thesis ?? (me.role === 'admin' || me.email === 'priya@banana.dev');
 export interface Holding {
   id: string; asset_type: string; symbol: string | null; name: string; exchange: string | null;
   quantity: number; avg_cost_paise: number; last_price_paise: number | null; price_updated_at: string | null;
