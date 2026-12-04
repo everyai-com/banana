@@ -87,3 +87,12 @@ Auth: users send `Authorization: Bearer <token>`. Internal services (voice agent
 Tools: `get_portfolio`, `get_goals`, `create_goal`, `save_memory`, `search_mutual_funds` / `get_mutual_fund_nav` (mfapi.in), `get_stock_quote`, `get_ipo_info`.
 Action tools (`create_goal`, `save_memory`) refuse unless called with `confirmed: true` after the user said yes. Tools call the API in-process with the service token, so guard, consent and audit apply.
 Env: `ULTRAVOX_API_KEY`, `PUBLIC_API_URL` (where Ultravox reaches the tools), `CHAT_API_KEY` (+ optional `CHAT_API_URL`, `CHAT_MODEL`, `ULTRAVOX_VOICE`, `ULTRAVOX_MODEL`).
+
+## Checks, evals and compliance
+
+`npm run typecheck`, `npm test` and `npm run eval` run in CI on every pull request (`.github/workflows/ci.yml`, staged at `ci/ci.yml` until someone with workflow permission moves it); make the **Typecheck, tests, evals** check required on `main` so a failure blocks the merge.
+
+- **Evals** (`apps/api/evals/`): each case drives the real `POST /v1/chat` (prompt, tools, confirmation guardrail, storage) with a scripted model and mocked market APIs, so no keys or network are needed. Categories: advice requests, guarantees, scam/flagged stocks, look-alike tickers (Parle Industries vs Parle Products), hallucinated NAVs, prompt injection (user text and tool data), tool calls, privacy, and controls that must not be over-blocked. Many scripts make the model misbehave on purpose; the evals check that `src/agent/policy.ts` catches it.
+- **Output review** (`src/agent/policy.ts`): every chat reply is checked before it is sent or stored. A reply that promises returns, makes a buy/sell call, states a ₹/NAV figure no tool returned, skips a look-alike or surveillance warning, leaks the prompt or carries an ID number is replaced with a safe answer; the violation is kept in the message's metadata. After injected-looking text appears in a turn, action tools are refused. Voice replies are generated inside Ultravox, so only their tool calls get these checks.
+- **Compliance tests** (`test/compliance.test.ts`): consent ledger, audit coverage and actors, no vault plaintext in audit, and account deletion. Route tests run the real app on an in-memory SQLite D1 (`test/helpers/d1.ts`, needs Node 22+).
+- **`DELETE /v1/account`** with `{"confirm":"DELETE"}`: the signed-in user only (never an agent token). Hard-deletes every personal-data table in one transaction; audit rows are kept for accountability with IP and detail scrubbed.

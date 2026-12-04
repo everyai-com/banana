@@ -7,6 +7,7 @@ import { auth } from './routes/auth';
 import { vault } from './routes/vault';
 import { alerts, goals, holdings, portfolio, profile } from './routes/finance';
 import { conversations } from './routes/conversations';
+import { account } from './routes/account';
 import { auditRoutes, consents, context, guard } from './routes/misc';
 import { agent, agentTools, setApiApp } from './agent/routes';
 
@@ -33,6 +34,7 @@ v1.route('/consents', consents);
 v1.route('/audit', auditRoutes);
 v1.route('/guard', guard);
 v1.route('/context', context);
+v1.route('/account', account);
 v1.route('/', agent); // /v1/voice/calls, /v1/chat
 // Extension point: mount new feature routers here (e.g. /v1/voice for Ultravox tools, /v1/whatsapp).
 app.route('/v1', v1);
