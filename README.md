@@ -62,6 +62,7 @@ The web app is static (`apps/web/dist`) and can go to Cloudflare Pages / Workers
 | `GET /insights/goals?step_up_pct=&return_pct=`, `POST /insights/project` | goal projections with yearly SIP step-up; what-if calculator |
 | `GET /insights/tax` | FY realised/unrealised STCG/LTCG, ₹1.25 lakh exemption left, gain/loss harvesting room |
 | `GET /insights/briefing`, `POST /insights/prices/refresh` | "what moved my money today"; refreshes stale NAVs (mfapi.in) and stock prices first |
+| `POST /import/cas` `{text}` | CAMS/KFintech detailed CAS → mutual fund holdings (AMFI code via mfapi.in, so NAVs stay live) + transactions. The browser extracts the PDF text, so the PDF password never leaves the device; PAN, email, phone, folio and bank lines are stripped before parsing and the text is never stored |
 | `GET/POST /conversations`, `GET /conversations/:id`, `POST /conversations/:id/messages` (one or an array), `POST /conversations/:id/end` | call/chat history |
 | `GET/POST /consents`, `GET /audit` | |
 | `POST /guard/check` `{text}` | is this text safe to store? |
