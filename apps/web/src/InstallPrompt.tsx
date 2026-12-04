@@ -9,7 +9,9 @@ const subs = new Set<() => void>();
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as BIP; subs.forEach((f) => f()); });
 addEventListener('appinstalled', () => { deferred = null; subs.forEach((f) => f()); });
 
-const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+// The iOS app (apps/mobile) is already installed: never invite it to the home screen.
+const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+  || document.documentElement.classList.contains('native');
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
 
 export function useInstall() {

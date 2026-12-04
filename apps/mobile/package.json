@@ -1,0 +1,29 @@
+{
+  "name": "@banana/mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "sync": "vite build && cap sync ios",
+    "typecheck": "tsc --noEmit",
+    "open:ios": "cap open ios",
+    "assets": "node scripts/assets.mjs"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
+    "sharp": "^0.35.5"
+  },
+  "dependencies": {
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/dialog": "^9.0.2",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/push-notifications": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
+    "@capgo/capacitor-native-biometric": "^9.0.0"
+  }
+}
