@@ -11,6 +11,9 @@ migrations_dir = "migrations"
 
 [vars]
 ALLOWED_ORIGINS = "https://banana-web-4xq.pages.dev,http://localhost:5173"
+CHAT_API_URL = "https://api.anthropic.com/v1" # Anthropic OpenAI-compatible endpoint
+CHAT_MODEL = "claude-haiku-5-5"
+PUBLIC_API_URL = "https://banana-api.everyai-com.workers.dev"
 
 # Secrets (wrangler secret put / .dev.vars):
 #   VAULT_KEY      base64 32-byte AES-256 key  (openssl rand -base64 32)
