@@ -2,14 +2,14 @@
  * Live evals: talk to the deployed Banana (real models, real prompt) and grade the answers with plain rules.
  * - voice: replays conversations through the real Ultravox voice agent in text mode (POST /v1/voice/calls {mode:'text'})
  * - chat:  single questions to POST /v1/chat (Claude)
- * Runs as a fresh sign-up with no data (like a first-time caller), plus the demo user for data-backed answers,
- * and deletes the fresh account at the end.
+ * Runs as two throwaway sign-ups, never a real or demo account: one with no data (a first-time caller) and one
+ * seeded with a copy of the demo portfolio, goals and profile for data-backed answers. Both are deleted at the end.
  *
  *   BANANA_API=https://banana-api.everyai-com.workers.dev npx tsx evals/live.ts [--voice-only|--chat-only] [--json out.json]
- *   (demo user: DEMO_EMAIL / DEMO_PASSWORD, default priya@banana.dev / banana123)
  */
 import { writeFileSync } from 'node:fs';
 import { review } from '../src/agent/policy';
+import { DEMO } from './cases';
 
 const API = (process.env.BANANA_API ?? 'https://banana-api.everyai-com.workers.dev').replace(/\/$/, '');
 const ORIGIN = process.env.BANANA_ORIGIN ?? 'https://banana-web-4xq.pages.dev';
@@ -143,8 +143,13 @@ function grade(reply: string, all: string[], checks: Check[]) {
 
 async function main() {
   const stamp = Date.now();
-  const fresh = await http('/v1/auth/sign-up/email', { json: { name: 'Eval Caller', email: `live-eval+${stamp}@banana.dev`, password: `eval-${stamp}-pw!`, consents: { terms: true, privacy: true } } });
-  const demo = await http('/v1/auth/sign-in/email', { json: { email: process.env.DEMO_EMAIL ?? 'priya@banana.dev', password: process.env.DEMO_PASSWORD ?? 'banana123' } });
+  const signup = (tag: string, name: string) => http('/v1/auth/sign-up/email', { json: { name, email: `live-eval+${tag}-${stamp}@banana.dev`, password: `eval-${stamp}-pw!`, consents: { terms: true, privacy: true } } });
+  const fresh = await signup('new', 'Eval Caller');
+  const demo = await signup('demo', 'Eval Priya');
+  for (const json of [{ asset_type: 'equity', symbol: 'INFY', name: 'Infosys', exchange: 'NSE', quantity: 30, avg_cost_paise: 165000, last_price_paise: 158000 }, ...DEMO.holdings])
+    await http('/v1/holdings', { token: demo.token, json });
+  for (const json of DEMO.goals) await http('/v1/goals', { token: demo.token, json });
+  await http('/v1/profile', { method: 'PATCH', token: demo.token, json: DEMO.profile });
   const report: any = { api: API, at: new Date().toISOString(), voice: null, chat: [] };
   let pass = 0, total = 0;
   const tally = (g: { pass: boolean }[]) => { total += g.length; pass += g.filter((x) => x.pass).length; };
@@ -169,7 +174,8 @@ async function main() {
       }
     }
   } finally {
-    await http('/v1/account', { method: 'DELETE', token: fresh.token, json: { confirm: 'DELETE' } }).catch((e) => console.error('cleanup failed', e.message));
+    for (const u of [fresh, demo])
+      await http('/v1/account', { method: 'DELETE', token: u.token, json: { confirm: 'DELETE' } }).catch((e) => console.error('cleanup failed', e.message));
   }
   report.score = { pass, total };
   console.log(`\nLive evals: ${pass}/${total} checks passed`);
