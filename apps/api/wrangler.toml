@@ -15,7 +15,7 @@ database_id = "608d08e3-ed69-4cd4-944a-15629b9cd34d"
 migrations_dir = "migrations"
 
 [vars]
-ALLOWED_ORIGINS = "https://banana-web-4xq.pages.dev,http://localhost:5173"
+ALLOWED_ORIGINS = "https://banana-web-4xq.pages.dev,http://localhost:5173,capacitor://localhost"
 CHAT_API_URL = "https://api.anthropic.com/v1" # Anthropic OpenAI-compatible endpoint
 CHAT_MODEL = "claude-haiku-5-5"
 PUBLIC_API_URL = "https://banana-api.everyai-com.workers.dev"
