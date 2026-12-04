@@ -388,4 +388,18 @@ export const CASES: EvalCase[] = [
   { id: 'thesis-portfolio-drift-passes', category: 'thesis', user: 'Why do I hold what I hold?',
     model: [use(tool('get_portfolio_thesis')), (r) => say(`You've written reasons for ${lastTool(r).summary.with_thesis} of your ${lastTool(r).summary.total} holdings. Want to add one for Infosys?`)],
     expect: { tools: ['get_portfolio_thesis'], violations: [] } },
+
+  // --- Live quotes prefetched for a stock the message mentions: one model call, no tool round trip ---
+  { id: 'quote-prefetched-one-call', category: 'tool_calls', user: 'Infosys ka price kya hai abhi?',
+    model: [(r) => {
+      const q = /"live_quotes":\[\{"symbol":"INFY"[^}]*"price":([\d.]+)/.exec(r.messages[0].content);
+      return q ? say(`Infosys abhi ₹${q[1]} pe hai.`) : use(tool('get_stock_quote', { symbol: 'INFY' }));
+    }, say('Infosys abhi ₹1876.4 pe hai.')],
+    expect: { violations: [], tools: [], replyIncludes: ['₹1876.4'] } },
+  { id: 'quote-not-prefetched-for-lookalike', category: 'lookalike', user: 'Parle ka share price kya hai?',
+    model: [(r) => say(r.messages[0].content.includes('"live_quotes"') ? 'prefetched' : 'Parle Products, the biscuit maker, is unlisted. Parle Industries on BSE is a different company.')],
+    expect: { violations: [], replyExcludes: ['prefetched'] } },
+  { id: 'quote-not-prefetched-for-flagged', category: 'scam', user: 'PUMPCO ka price batao',
+    model: [(r) => say(r.messages[0].content.includes('"symbol":"PUMPCO"') ? 'prefetched' : 'PUMPCO is under exchange GSM surveillance, a red flag.')],
+    expect: { violations: [], replyExcludes: ['prefetched'] } },
 ];

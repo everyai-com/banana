@@ -3,6 +3,7 @@
  * and the market-data APIs (mfapi.in, Yahoo chart, NSE IPO feed), so evals run in CI with no keys or network.
  */
 import { vi } from 'vitest';
+import { clearQuoteCache } from '../src/agent/quotes';
 import { researchFetch } from '../test/helpers/research';
 
 export interface ToolCallSpec { name: string; args: Record<string, unknown> }
@@ -61,6 +62,7 @@ function sse(content: any[], stop: string) {
 }
 
 export function installMocks({ steps, market = {} }: MockOpts) {
+  clearQuoteCache();
   const seen: ModelReq[] = [];
   let n = 0;
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });

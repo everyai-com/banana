@@ -9,6 +9,7 @@ import { executionCtx, type WaitUntil } from '../lib/audit';
 import { systemPrompt } from './prompt';
 import type { Violation } from './policy';
 import { chatTurn, type ChatEvent, type TurnResult } from './chat';
+import { mentionedSymbols, prefetchQuotes } from './quotes';
 import { runTool, TOOLS, toolArgs, type ApiCall, type ToolDef } from './tools';
 import { THESIS_TOOLS, thesisEnabled } from '../thesis/flag';
 
@@ -222,6 +223,10 @@ async function chat(c: Context<AppEnv>, b: z.infer<typeof chatBody>, emit?: (e: 
   if (conv && conv.channel !== 'chat' && conv.channel !== 'whatsapp') throw fail(400, 'Not a chat conversation');
   const history = (conv?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
     .map((m) => ({ role: m.role, content: m.content }));
+  // A stock the message mentions gets its live quote now (cached for a minute), so the answer needs no tool round trip.
+  const holdings = ((context as { portfolio?: { holdings?: any[] } }).portfolio?.holdings ?? []);
+  const quotes = await prefetchQuotes(mentionedSymbols(b.message, holdings));
+  if (quotes.length) (context as Record<string, unknown>).live_quotes = quotes;
   const loadMs = Date.now() - t0;
   const reply = await chatTurn(c.env, systemPrompt(context, 'chat', { thesis }), [...history, { role: 'user', content: b.message }], api, emit, toolsFor(thesis))
     .catch((e) => {
