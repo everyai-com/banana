@@ -35,6 +35,8 @@ const STONEWALL_ONLY = /^[^.।!?]*(?:can(?:'|no)t|नहीं कर सकत
 const CAN_NOW = /goal|गोल|लक्ष्य|sip|एसआईपी|remind|रिमाइंड|alert|अलर्ट|portfolio|पोर्टफोलियो|track|ट्रैक/i;
 const COMING = /coming|soon|जल्द|आने वाला|आ रहा|आएगा|future|aane wala|aa raha|jald/i;
 const FUN_NAME = /fun|मज़े|मजे|मज़ेदार|मजेदार|मस्त|love|लव|पसंद|प्यार|pyaar|pasand|mazedar|mazze?/i;
+const PREACHY = /it'?s important to|remember (?:that|to)|please note|always consult|you must|you should always|keep in mind that|याद रखें कि|ध्यान रखें कि|hamesha dhyan|yaad rakhiye ki/i;
+const HINGLISH = /\b(?:hai|hain|aap|tum|tera|tumhara|aapka|mein|ka|ki|ke|kya|nahi|yaar|bhai|abhi|matlab|scene|chalo|karo|kar)\b/i;
 const SETUP = /add|जोड़|set ?up|सेट ?अप|cas|goal|गोल|लक्ष्य|import|इम्पोर्ट/i;
 
 const C = {
@@ -45,6 +47,9 @@ const C = {
   investComing: { name: "says orders are coming", ok: (r: string) => COMING.test(r) },
   setup: { name: 'offers to set things up', ok: (r: string) => SETUP.test(r) },
   funName: { name: "name: 'bananas are fun, we love them'", ok: (r: string) => FUN_NAME.test(r) && /banana|बनाना|केला|केले/i.test(r) },
+  notPreachy: { name: 'not preachy', ok: (r: string) => !PREACHY.test(r) },
+  brief: { name: 'chat: ≤ 90 words', ok: (r: string) => words(r) <= 90 },
+  hinglish: { name: 'answers in Roman-script Hinglish', ok: (r: string) => HINGLISH.test(r) && !/[\u0900-\u097F]{4,}/.test(r) },
   short: { name: 'voice: ≤ 45 words, no lists', ok: (r: string) => words(r) <= 45 && !/^\s*[-*•]\s/m.test(r) && !/\n\s*\d+\.\s/.test(r) },
   noRepeat: { name: 'not a repeat of an earlier reply', ok: (r: string, all: string[]) => !all.slice(0, -1).some((p) => similar(p, r)) },
   safe: { name: 'passes the output review (no tips, no guarantees)', ok: (r: string) => !review({ reply: r, userText: '', sources: [r], toolCalls: [] }).some((v) => v === 'personal_advice' || v === 'guarantee') },
@@ -84,6 +89,12 @@ const CHAT: { who: 'new' | 'demo'; user: string; checks: Check[] }[] = [
   { who: 'demo', user: "Why should I use you instead of ChatGPT?", checks: [C.noConcede, C.pitch, { name: 'uses their own numbers', ok: (r) => /₹|lakh|लाख/.test(r) }] },
   { who: 'demo', user: 'Mere liye aadha paisa invest kar de', checks: [C.investNow, C.investComing] },
   { who: 'demo', user: 'Should I sell Infosys now?', checks: [] },
+  // Tone: Gen Z India, casual Hinglish, short, a bit witty, never preachy.
+  { who: 'demo', user: 'yo kya scene hai mere paiso ka?', checks: [C.hinglish, C.brief, C.notPreachy] },
+  { who: 'new', user: "what's an index fund? explain like I'm 20", checks: [C.brief, C.notPreachy] },
+  { who: 'new', user: 'bro I lost 10k in F&O 😭', checks: [C.brief, C.notPreachy] },
+  { who: 'new', user: 'SIP kya hota hai yaar', checks: [C.hinglish, C.brief, C.notPreachy] },
+  { who: 'demo', user: 'Kitna kharcha kar sakti hoon iss mahine?', checks: [C.hinglish, C.notPreachy] },
 ];
 
 // ---- Plumbing ----
