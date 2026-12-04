@@ -1,2 +1,11 @@
 VAULT_KEY=REPLACE_WITH_openssl_rand_-base64_32
 SERVICE_TOKEN=dev-service-token
+# Voice agent (Ultravox): https://app.ultravox.ai
+ULTRAVOX_API_KEY=
+# ULTRAVOX_VOICE=
+# Public URL of this Worker that Ultravox calls tools on (e.g. a cloudflared tunnel in dev)
+PUBLIC_API_URL=
+# Text chat (/v1/chat): any OpenAI-compatible chat completions API
+CHAT_API_KEY=
+# CHAT_API_URL=https://api.openai.com/v1
+# CHAT_MODEL=gpt-4o-mini

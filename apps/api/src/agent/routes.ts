@@ -1,0 +1,174 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { Actor, AppEnv, Env } from '../types';
+import { body, fail } from '../lib/http';
+import { b64, safeEqual } from '../lib/crypto';
+import { systemPrompt } from './prompt';
+import { jsonSchema, runTool, TOOLS, toolArgs, type ApiCall } from './tools';
+
+/** The API app, set by index.ts, so the agent calls the same routes (guards, audit, consent) in-process. */
+let apiApp: { request: (path: string, init: RequestInit, env: Env) => Response | Promise<Response> } | undefined;
+export const setApiApp = (app: typeof apiApp) => { apiApp = app; };
+
+export function apiFor(env: Env, userId: string, actor: Actor): ApiCall {
+  return async (path, init = {}) => {
+    if (!apiApp) throw new Error('API app not set');
+    const res = await apiApp.request(path, {
+      method: init.method ?? 'GET',
+      headers: { 'X-Service-Token': env.SERVICE_TOKEN, 'X-User-Id': userId, 'X-Actor': actor, 'Content-Type': 'application/json' },
+      body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+    }, env);
+    const data = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok) throw new Error(data.error ?? `API ${res.status}`);
+    return data;
+  };
+}
+
+// ---- Per-call tool token: ties Ultravox tool requests to one user and conversation, for a few hours. ----
+const hmac = async (secret: string, msg: string) => {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg))).replace(/[=+/]/g, '');
+};
+export async function signToolToken(secret: string, userId: string, convId: string, ttlSec = 4 * 3600) {
+  const payload = `${userId}.${convId}.${Math.floor(Date.now() / 1000) + ttlSec}`;
+  return `${payload}.${await hmac(secret, payload)}`;
+}
+export async function verifyToolToken(secret: string, token: string) {
+  const [userId, convId, exp, sig] = token.split('.');
+  if (!userId || !convId || !exp || !sig) return null;
+  if (Number(exp) < Date.now() / 1000) return null;
+  return safeEqual(sig, await hmac(secret, `${userId}.${convId}.${exp}`)) ? { userId, convId } : null;
+}
+
+const ULTRAVOX = 'https://api.ultravox.ai/api';
+async function ultravox(env: Env, path: string, init: RequestInit = {}) {
+  if (!env.ULTRAVOX_API_KEY) throw fail(400, 'Voice is not configured (ULTRAVOX_API_KEY)');
+  const r = await fetch(ULTRAVOX + path, { ...init, headers: { 'X-API-Key': env.ULTRAVOX_API_KEY, 'Content-Type': 'application/json' } });
+  if (!r.ok) throw new Error(`Ultravox ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  return r.json() as Promise<any>;
+}
+
+/** Ultravox temporary HTTP tools pointing back at /v1/agent-tools/:name. */
+function ultravoxTools(baseUrl: string, token: string) {
+  return TOOLS.map((t) => ({
+    temporaryTool: {
+      modelToolName: t.name,
+      description: t.description,
+      dynamicParameters: Object.entries(t.params).map(([name, p]) => ({
+        name, location: 'PARAMETER_LOCATION_BODY', schema: { type: p.type, description: p.description }, required: !!p.required,
+      })),
+      staticParameters: [{ name: 'X-Tool-Token', location: 'PARAMETER_LOCATION_HEADER', value: token }],
+      http: { baseUrlPattern: `${baseUrl}/v1/agent-tools/${t.name}`, httpMethod: 'POST' },
+    },
+  }));
+}
+
+const ROLE: Record<string, 'user' | 'assistant' | 'tool'> = {
+  MESSAGE_ROLE_USER: 'user', MESSAGE_ROLE_AGENT: 'assistant', MESSAGE_ROLE_TOOL_CALL: 'tool', MESSAGE_ROLE_TOOL_RESULT: 'tool',
+};
+
+/** Signed-in routes (mounted under /v1, behind requireAuth). */
+export const agent = new Hono<AppEnv>()
+  // Start an Ultravox WebRTC call: returns joinUrl for the browser's ultravox-client.
+  .post('/voice/calls', async (c) => {
+    const { userId } = c.get('auth');
+    const api = apiFor(c.env, userId, 'agent:voice');
+    const context = await api('/v1/context');
+    const conv = (await api('/v1/conversations', { method: 'POST', json: { channel: 'voice' } })) as { id: string };
+    const base = c.env.PUBLIC_API_URL || new URL(c.req.url).origin;
+    const call = await ultravox(c.env, '/calls', {
+      method: 'POST',
+      body: JSON.stringify({
+        systemPrompt: systemPrompt(context, 'voice'),
+        model: c.env.ULTRAVOX_MODEL || 'fixie-ai/ultravox',
+        voice: c.env.ULTRAVOX_VOICE || undefined,
+        languageHint: 'en-IN',
+        firstSpeakerSettings: { agent: { text: 'Hi, this is Banana. What would you like to understand about your money today?' } },
+        maxDuration: '1800s',
+        recordingEnabled: false,
+        medium: { webRtc: {} },
+        metadata: { banana_conversation_id: conv.id },
+        selectedTools: ultravoxTools(base, await signToolToken(c.env.SERVICE_TOKEN, userId, conv.id)),
+      }),
+    });
+    await c.env.DB.prepare('UPDATE conversations SET external_id = ? WHERE id = ?').bind(call.callId, conv.id).run();
+    return c.json({ conversation_id: conv.id, call_id: call.callId, join_url: call.joinUrl }, 201);
+  })
+  // After hang-up: pull the transcript and summary from Ultravox and close the conversation.
+  .post('/voice/calls/:id/end', async (c) => {
+    const { userId } = c.get('auth');
+    const conv = await c.env.DB.prepare('SELECT id, external_id, status FROM conversations WHERE id = ? AND user_id = ? AND channel = ?')
+      .bind(c.req.param('id'), userId, 'voice').first<{ id: string; external_id: string | null; status: string }>();
+    if (!conv) throw fail(404, 'Not found');
+    if (conv.status !== 'active' || !conv.external_id) return c.json({ ok: true, already: true });
+    const api = apiFor(c.env, userId, 'agent:voice');
+    const [call, msgs] = await Promise.all([
+      ultravox(c.env, `/calls/${conv.external_id}`),
+      ultravox(c.env, `/calls/${conv.external_id}/messages?pageSize=500`),
+    ]);
+    const items = ((msgs.results ?? []) as any[])
+      .filter((m) => ROLE[m.role] && (m.text || m.toolName))
+      .map((m) => ({ role: ROLE[m.role], content: String(m.text ?? ''), tool_name: m.toolName || undefined }));
+    if (items.length) await api(`/v1/conversations/${conv.id}/messages`, { method: 'POST', json: items });
+    const dur = call.joined && call.ended ? Math.max(0, Math.round((Date.parse(call.ended) - Date.parse(call.joined)) / 1000)) : undefined;
+    await api(`/v1/conversations/${conv.id}/end`, {
+      method: 'POST', json: { summary: (call.summary || call.shortSummary || undefined)?.slice(0, 5000), duration_sec: dur },
+    });
+    return c.json({ ok: true, messages: items.length });
+  })
+  // Text chat with the same prompt, tools and guardrails.
+  .post('/chat', async (c) => {
+    const b = await body(c, z.object({ message: z.string().min(1).max(4000), conversation_id: z.string().optional() }));
+    const { userId } = c.get('auth');
+    const api = apiFor(c.env, userId, 'agent:chat');
+    const convId = b.conversation_id
+      ?? ((await api('/v1/conversations', { method: 'POST', json: { channel: 'chat' } })) as { id: string }).id;
+    const conv = (await api(`/v1/conversations/${convId}`)) as { channel: string; messages: { role: string; content: string }[] };
+    if (conv.channel !== 'chat') throw fail(400, 'Not a chat conversation');
+    const history = conv.messages.filter((m) => m.role === 'user' || m.role === 'assistant').slice(-20)
+      .map((m) => ({ role: m.role, content: m.content }));
+    const context = await api('/v1/context');
+    const reply = await chatTurn(c.env, systemPrompt(context, 'chat'), [...history, { role: 'user', content: b.message }], api);
+    await api(`/v1/conversations/${convId}/messages`, {
+      method: 'POST',
+      json: [{ role: 'user', content: b.message }, ...reply.tools, { role: 'assistant', content: reply.text }],
+    });
+    return c.json({ conversation_id: convId, reply: reply.text });
+  });
+
+/** Tool webhook for Ultravox (public, authenticated by the per-call X-Tool-Token). */
+export const agentTools = new Hono<AppEnv>().post('/:name', async (c) => {
+  const who = await verifyToolToken(c.env.SERVICE_TOKEN ?? '', c.req.header('X-Tool-Token') ?? '');
+  if (!who) throw fail(401, 'Bad tool token');
+  const args = toolArgs.safeParse(await c.req.json().catch(() => ({})));
+  const result = await runTool(c.req.param('name'), args.success ? args.data : {}, apiFor(c.env, who.userId, 'agent:voice'), 'voice');
+  return c.json(result as object);
+});
+
+/** One chat turn against an OpenAI-compatible chat completions API, running tools until the model answers. */
+async function chatTurn(env: Env, system: string, messages: { role: string; content: string }[], api: ApiCall) {
+  if (!env.CHAT_API_KEY) throw fail(400, 'Chat is not configured (CHAT_API_KEY)');
+  const url = `${(env.CHAT_API_URL || 'https://api.openai.com/v1').replace(/\/$/, '')}/chat/completions`;
+  const tools = TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: jsonSchema(t) } }));
+  const convo: any[] = [{ role: 'system', content: system }, ...messages];
+  const used: { role: 'tool'; content: string; tool_name: string }[] = [];
+  for (let i = 0; i < 6; i++) {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.CHAT_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: env.CHAT_MODEL || 'gpt-4o-mini', messages: convo, tools, temperature: 0.3 }),
+    });
+    if (!r.ok) throw new Error(`Chat model ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    const msg = ((await r.json()) as any).choices?.[0]?.message;
+    if (!msg?.tool_calls?.length) return { text: String(msg?.content ?? ''), tools: used };
+    convo.push(msg);
+    for (const call of msg.tool_calls) {
+      let args: Record<string, unknown> = {};
+      try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* model sent bad JSON */ }
+      const out = JSON.stringify(await runTool(call.function.name, args, api, 'chat'));
+      convo.push({ role: 'tool', tool_call_id: call.id, content: out });
+      used.push({ role: 'tool', content: out.slice(0, 4000), tool_name: call.function.name });
+    }
+  }
+  return { text: "Sorry, I couldn't finish that. Could you ask again more simply?", tools: used };
+}

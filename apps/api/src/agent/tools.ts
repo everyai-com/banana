@@ -1,0 +1,153 @@
+import { z } from 'zod';
+
+/** Calls the Banana API as the agent, on behalf of one user (in-process, with the service token). */
+export type ApiCall = (path: string, init?: { method?: string; json?: unknown }) => Promise<unknown>;
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  params: Record<string, { type: 'string' | 'number' | 'boolean'; description: string; required?: boolean }>;
+  /** Changes data: needs confirmed=true, which the model may only send after the user said yes. */
+  action?: boolean;
+  run: (args: Record<string, unknown>, api: ApiCall, channel: 'voice' | 'chat') => Promise<unknown>;
+}
+
+const MF = 'https://api.mfapi.in/mf';
+const getJson = async (url: string) => {
+  const r = await fetch(url, { headers: { 'User-Agent': 'banana-agent' } });
+  if (!r.ok) throw new Error(`Upstream ${r.status}`);
+  return r.json() as Promise<any>;
+};
+const rupees = (paise: unknown) => (typeof paise === 'number' ? Math.round(paise) / 100 : null);
+
+export const TOOLS: ToolDef[] = [
+  {
+    name: 'get_portfolio',
+    description: "The user's holdings with invested amount, current value and profit/loss (P&L), in rupees.",
+    params: {},
+    run: async (_a, api) => {
+      const s = (await api('/v1/portfolio/summary')) as any;
+      const h = (await api('/v1/holdings')) as any;
+      return {
+        invested_rupees: rupees(s.invested_paise), value_rupees: rupees(s.value_paise),
+        pnl_rupees: rupees(s.pnl_paise), pnl_pct: s.pnl_pct, allocation: s.allocation,
+        holdings: (h.items ?? []).map((x: any) => ({
+          name: x.name, symbol: x.symbol, type: x.asset_type, quantity: x.quantity,
+          avg_cost_rupees: rupees(x.avg_cost_paise), last_price_rupees: rupees(x.last_price_paise),
+        })),
+      };
+    },
+  },
+  {
+    name: 'get_goals',
+    description: "The user's financial goals and progress.",
+    params: {},
+    run: async (_a, api) => ((await api('/v1/goals')) as any).items.map((g: any) => ({
+      name: g.name, category: g.category, status: g.status, target_date: g.target_date,
+      target_rupees: rupees(g.target_paise), current_rupees: rupees(g.current_paise), monthly_sip_rupees: rupees(g.monthly_sip_paise),
+    })),
+  },
+  {
+    name: 'create_goal',
+    description: 'Create a financial goal. Read back the goal and get an explicit yes first, then call with confirmed=true.',
+    action: true,
+    params: {
+      name: { type: 'string', description: 'Goal name, e.g. "Daughter\'s college"', required: true },
+      category: { type: 'string', description: 'retirement | education | house | emergency | travel | wedding | other' },
+      target_rupees: { type: 'number', description: 'Target amount in rupees', required: true },
+      target_date: { type: 'string', description: 'YYYY-MM-DD' },
+      monthly_sip_rupees: { type: 'number', description: 'Planned monthly SIP in rupees' },
+      confirmed: { type: 'boolean', description: 'true only after the user said yes to saving this', required: true },
+    },
+    run: async (a, api) => api('/v1/goals', {
+      method: 'POST',
+      json: {
+        name: a.name, category: a.category ?? 'other', target_paise: Math.round(Number(a.target_rupees) * 100),
+        target_date: a.target_date, monthly_sip_paise: a.monthly_sip_rupees != null ? Math.round(Number(a.monthly_sip_rupees) * 100) : undefined,
+      },
+    }),
+  },
+  {
+    name: 'save_memory',
+    description: 'Remember a durable fact about the user (goal, preference, life event, risk comfort). Tell the user what you will remember and get a yes first, then call with confirmed=true.',
+    action: true,
+    params: {
+      fact: { type: 'string', description: 'One short sentence, e.g. "Prefers index funds"', required: true },
+      category: { type: 'string', description: 'general | preference | goal | life_event | risk' },
+      confirmed: { type: 'boolean', description: 'true only after the user agreed', required: true },
+    },
+    run: async (a, api, channel) => api('/v1/profile/memory', {
+      method: 'POST', json: { fact: a.fact, category: a.category ?? 'general', source: channel },
+    }),
+  },
+  {
+    name: 'search_mutual_funds',
+    description: 'Find mutual fund scheme codes by name (mfapi.in).',
+    params: { query: { type: 'string', description: 'Fund name, e.g. "parag parikh flexi cap"', required: true } },
+    run: async (a) => ((await getJson(`${MF}/search?q=${encodeURIComponent(String(a.query))}`)) as any[]).slice(0, 8),
+  },
+  {
+    name: 'get_mutual_fund_nav',
+    description: 'Latest NAV and recent history of a mutual fund scheme by scheme code (mfapi.in). Use search_mutual_funds first for the code.',
+    params: { scheme_code: { type: 'string', description: 'AMFI scheme code', required: true } },
+    run: async (a) => {
+      const d = await getJson(`${MF}/${encodeURIComponent(String(a.scheme_code))}`);
+      const navs = (d.data ?? []) as { date: string; nav: string }[];
+      const at = (n: number) => navs[n] && { date: navs[n].date, nav: Number(navs[n].nav) };
+      return { scheme: d.meta, latest: at(0), about_1y_ago: at(Math.min(navs.length - 1, 248)) };
+    },
+  },
+  {
+    name: 'get_stock_quote',
+    description: 'Latest price for an Indian stock (NSE/BSE symbol, e.g. RELIANCE). Educational context only.',
+    params: {
+      symbol: { type: 'string', description: 'Ticker, e.g. TCS', required: true },
+      exchange: { type: 'string', description: 'NSE (default) or BSE' },
+    },
+    run: async (a) => {
+      const sym = String(a.symbol).toUpperCase().replace(/[^A-Z0-9&-]/g, '');
+      const suffix = String(a.exchange ?? 'NSE').toUpperCase() === 'BSE' ? '.BO' : '.NS';
+      const d = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}${suffix}?range=5d&interval=1d`);
+      const m = d.chart?.result?.[0]?.meta;
+      if (!m) return { error: 'Symbol not found' };
+      return { symbol: sym, exchange: m.exchangeName, currency: m.currency, price: m.regularMarketPrice,
+        previous_close: m.chartPreviousClose, day_high: m.regularMarketDayHigh, day_low: m.regularMarketDayLow,
+        week52_high: m.fiftyTwoWeekHigh, week52_low: m.fiftyTwoWeekLow, as_of: new Date((m.regularMarketTime ?? 0) * 1000).toISOString() };
+    },
+  },
+  {
+    name: 'get_ipo_info',
+    description: 'Current and upcoming Indian mainboard/SME IPOs (open/close dates, price band). Educational only.',
+    params: {},
+    run: async () => {
+      const d = await getJson('https://www.nseindia.com/api/ipo-current-issue').catch(() => null);
+      if (!Array.isArray(d)) return { error: 'IPO feed unavailable right now; suggest checking nseindia.com or bseindia.com.' };
+      return d.slice(0, 10).map((i: any) => ({ name: i.companyName, symbol: i.symbol, series: i.series,
+        open: i.issueStartDate, close: i.issueEndDate, price_band: i.issuePrice, status: i.status }));
+    },
+  },
+];
+
+/** Runs a tool with the confirm-before-action guardrail. Never throws: errors come back as {error}. */
+export async function runTool(name: string, args: Record<string, unknown>, api: ApiCall, channel: 'voice' | 'chat') {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) return { error: `Unknown tool ${name}` };
+  if (tool.action && args.confirmed !== true)
+    return { needs_confirmation: true, message: 'Not saved. Read back exactly what you will save and ask the user to confirm; then call again with confirmed=true.' };
+  const missing = Object.entries(tool.params).filter(([k, p]) => p.required && k !== 'confirmed' && (args[k] === undefined || args[k] === '')).map(([k]) => k);
+  if (missing.length) return { error: `Missing ${missing.join(', ')}` };
+  try {
+    return await tool.run(args, api, channel);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+export const toolArgs = z.record(z.string(), z.unknown());
+
+/** OpenAI-style function schema, for the text chat model. */
+export const jsonSchema = (t: ToolDef) => ({
+  type: 'object',
+  properties: Object.fromEntries(Object.entries(t.params).map(([k, p]) => [k, { type: p.type, description: p.description }])),
+  required: Object.entries(t.params).filter(([, p]) => p.required).map(([k]) => k),
+});
