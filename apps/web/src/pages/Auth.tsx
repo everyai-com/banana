@@ -3,6 +3,7 @@ import { EyeOff, Lock, Wallet } from 'lucide-react';
 import { Api } from '../api';
 import { Logo } from '../brand';
 import { Button, ErrorNote, Field, Toggle, cx } from '../ui';
+import { PRIVACY_URL, TERMS_URL } from '../legal';
 
 const OPTIONAL = [
   { id: 'call_recording', title: 'Record my calls', body: 'Banana keeps a transcript so you can read back what was said. Identifiers are redacted.' },
@@ -103,7 +104,7 @@ function Signup({ onDone }: { onDone: (to?: string) => void }) {
             ))}
           </div>
           <label className="flex items-start gap-3 text-sm text-ink-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-ink" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
-            <span>I agree to the <a className="underline" href="#">Terms</a> and <a className="underline" href="#">Privacy policy</a>. Banana gives education, not SEBI-registered investment advice.</span></label>
+            <span>I agree to the <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a> and <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy policy</a>. Banana gives education, not SEBI-registered investment advice.</span></label>
           <ErrorNote msg={err} />
           <div className="flex gap-2"><Button variant="outline" onClick={() => setStep(0)}>Back</Button><Button className="flex-1" disabled={!terms || busy} onClick={create}>{busy ? 'Creating…' : 'Agree and continue'}</Button></div>
         </div>

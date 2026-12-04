@@ -4,6 +4,7 @@ import { Api, canResearch, inr, when, type Me, type VaultItem } from '../api';
 import { useInstall } from '../InstallPrompt';
 import { ThemeSwitch } from '../ThemeSwitch';
 import { Button, Card, CardHead, Empty, ErrorNote, Field, Pill, Skeleton, Toggle, useLoad } from '../ui';
+import { PRIVACY_URL, TERMS_URL } from '../legal';
 
 const CONSENTS = [
   ['nudges', 'Banana reaches out first (nudges)'], ['call_recording', 'Call recording and transcripts'], ['memory', 'Long-term memory'], ['whatsapp_messages', 'WhatsApp messages'], ['marketing', 'Product updates'],
@@ -88,6 +89,7 @@ export function Settings({ me, onLogout }: { me: Me; onLogout: () => void }) {
           )}
         </Card>
         <DeleteAccount onDeleted={onLogout} />
+        <p className="text-xs text-ink-3 text-center"><a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy policy</a> · <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a></p>
       </div>
     </div>
   );
