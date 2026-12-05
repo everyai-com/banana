@@ -58,7 +58,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
     hello: <Onboarding me={me} />, wrapped: <Wrapped me={me} />,
   };
   const initials = me.name.split(' ').map((w) => w[0]).slice(0, 2).join('');
-  if (FULL.includes(page)) return <Suspense fallback={<div className="min-h-dvh" />}><div key={page}>{body[page]}</div></Suspense>;
+  if (FULL.includes(page)) return <Suspense fallback={<div className="min-h-dvh" />}><div key={page} data-ph-route={page}>{body[page]}</div></Suspense>;
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
       <aside className="hidden lg:flex flex-col sticky top-0 h-dvh border-r border-line px-4 py-6">
@@ -76,7 +76,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
         </nav>
         <div className="mt-auto space-y-4">
           <div className="rounded-[22px] bg-card p-3.5 ring-1 ring-line"><CallButton /></div>
-          <div className="flex items-center gap-3 px-1">
+          <div className="flex items-center gap-3 px-1" data-ph-block>
             <a href="#/settings" className="grid place-items-center h-9 w-9 rounded-full bg-banana text-on-banana text-xs font-extrabold shrink-0">{initials}</a>
             <div className="min-w-0 flex-1"><p className="text-sm font-semibold truncate">{me.name}</p><p className="text-xs text-ink-3 truncate">{me.email}</p></div>
             <ThemeSwitch compact />
@@ -94,7 +94,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
       </header>
 
       <main className="min-w-0 px-4 sm:px-8 lg:px-10 py-5 sm:py-10 pb-36 lg:pb-12 max-w-[1240px] w-full">
-        <Suspense fallback={<PageSkeleton />}><div key={page} className="animate-fade">{body[page] ?? body.overview}</div></Suspense>
+        <Suspense fallback={<PageSkeleton />}><div key={page} data-ph-route={page} className="animate-fade">{body[page] ?? body.overview}</div></Suspense>
       </main>
 
       <TabBar page={page} />
