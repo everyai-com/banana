@@ -61,7 +61,7 @@ function Login({ onDone }: { onDone: (to?: string) => void }) {
 
 function Signup({ onDone }: { onDone: (to?: string) => void }) {
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ name: '', email: '', password: '' });
+  const [f, setF] = useState(() => { let email = ''; try { email = sessionStorage.getItem('banana.signupEmail') ?? ''; sessionStorage.removeItem('banana.signupEmail'); } catch { /* private mode */ } return { name: '', email, password: '' }; });
   const [terms, setTerms] = useState(false);
   const [opt, setOpt] = useState<Record<string, boolean>>({ call_recording: true, memory: true, whatsapp_messages: false });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);

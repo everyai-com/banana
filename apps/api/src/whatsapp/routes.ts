@@ -8,8 +8,8 @@ import { CloudApiSender, isAccessRequest, parseInbound, verifySignature, type In
 
 export interface Deps { agent: ChatAgent; sender: WhatsAppSender }
 
-export const WAITLIST_REPLY = "You're on the Banana waitlist 🍌 We'll message you here as soon as your invite is ready.";
-export const UNKNOWN_REPLY = "Hi! Banana is invite-only right now. Reply \"join\" to get on the waitlist.";
+export const WAITLIST_REPLY = "Banana is open to everyone now 🍌 Sign up here and you're in: https://banana-web-4xq.pages.dev/#/signup";
+export const UNKNOWN_REPLY = "Hi! Banana is open to everyone 🍌 Sign up at https://banana-web-4xq.pages.dev/#/signup";
 export const NO_CONSENT_REPLY = 'To chat with Banana on WhatsApp, please turn on WhatsApp messages in Settings → Privacy in the Banana app.';
 
 export async function handleInbound(env: Env, m: InboundText, deps: Deps): Promise<string | null> {
