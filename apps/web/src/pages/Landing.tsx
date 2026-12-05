@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, BellRing, Brain, Check, EyeOff, FileLock2, Languages, LineChart, Lock, MessageCircle, Phone, PhoneOff, ScrollText, ShieldCheck, Target, Trash2, Wallet } from 'lucide-react';
-import { Api } from '../api';
+import { ArrowRight, BellRing, Brain, EyeOff, FileLock2, Languages, LineChart, Lock, MessageCircle, Phone, PhoneOff, ScrollText, ShieldCheck, Target, Trash2, Wallet } from 'lucide-react';
 import { Logo } from '../brand';
 import { ThemeSwitch } from '../ThemeSwitch';
 import { Eyebrow, LinkButton, cx } from '../ui';
 
-/** Public landing page with request-access. Shown to signed-out visitors on any route other than #/login and #/signup. */
+/** Public landing page with a sign-up CTA. Shown to signed-out visitors on any route other than #/login and #/signup. */
 export function Landing() {
   return (
     <div className="min-h-dvh bg-paper">
@@ -37,7 +36,7 @@ function Nav() {
         <div className="ml-auto flex items-center gap-2">
           <span className="hidden sm:block text-white/70 [&_button]:text-white/70 [&_button:hover]:bg-white/10 [&_button:hover]:text-white"><ThemeSwitch compact /></span>
           <a href="#/login" className="press text-sm font-medium text-white/80 hover:text-white px-3 h-9 grid place-items-center rounded-full">Sign in</a>
-          <LinkButton variant="banana" href="#access" onClick={jump('access')} className="h-9 rounded-full px-4">Request access</LinkButton>
+          <LinkButton variant="banana" href="#/signup" className="h-9 rounded-full px-4">Get started</LinkButton>
         </div>
       </div>
     </header>
@@ -55,7 +54,7 @@ function Hero() {
       <div className="relative max-w-[1160px] mx-auto px-5 sm:px-8 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.1fr_1fr] gap-14 lg:gap-10 items-center">
         <div className="stagger">
           <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 pl-1.5 pr-3 h-8 text-xs text-white/75">
-            <span className="rounded-full bg-banana text-[#1A1813] px-2 h-5 grid place-items-center font-semibold text-2xs">INVITE ONLY</span>Made in India, for Gen Z
+            <span className="rounded-full bg-banana text-[#1A1813] px-2 h-5 grid place-items-center font-semibold text-2xs">OPEN TO ALL</span>Made in India, for Gen Z
           </p>
           <h1 className="mt-6 text-[60px] leading-[0.92] sm:text-[96px] sm:leading-[0.88] display">
             Call your<br /><span className="text-banana">money.</span> <span className="inline-block animate-[breathe_3.6s_ease-in-out_infinite]">🍌</span>
@@ -272,8 +271,8 @@ function FinalCta() {
       <div className="grain relative overflow-hidden max-w-[1160px] mx-auto rounded-[32px] bg-banana text-[#1A1813] px-6 py-14 sm:px-14 sm:py-20">
         <img src="/banana.svg" alt="" aria-hidden className="absolute -right-10 -bottom-16 h-72 w-72 rotate-12 opacity-90 sm:h-96 sm:w-96" />
         <div className="relative max-w-[520px]">
-          <h2 className="text-[34px] leading-[1.05] sm:text-[52px] display">Get your invite.</h2>
-          <p className="mt-3 text-lg text-[#1A1813]/70">We're letting people in a few at a time. Leave your email and we'll send yours when it's ready.</p>
+          <h2 className="text-[34px] leading-[1.05] sm:text-[52px] display">Get started, free.</h2>
+          <p className="mt-3 text-lg text-[#1A1813]/70">No waitlist. Sign up in a minute and Banana takes it from there.</p>
           <div className="mt-8"><AccessForm /></div>
         </div>
       </div>
@@ -281,34 +280,25 @@ function FinalCta() {
   );
 }
 
-/** Request access: POST /v1/waitlist. */
+/** Get started: carries the email over to #/signup (Auth.tsx reads it). */
 function AccessForm({ dark = false }: { dark?: boolean }) {
   const [email, setEmail] = useState('');
-  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
-  const [err, setErr] = useState('');
-  if (state === 'done') return (
-    <div role="status" className={cx('flex items-center gap-3 rounded-2xl px-4 h-14 animate-pop', dark ? 'bg-white/10 ring-1 ring-white/15' : 'bg-[#1A1813] text-white')}>
-      <span className="grid place-items-center h-7 w-7 rounded-full bg-gain text-white"><Check size={16} strokeWidth={3} /></span>
-      <span className="text-[15px]">You're on the list. We'll email <b className="font-semibold">{email}</b>.</span>
-    </div>
-  );
   return (
-    <form className="space-y-2" onSubmit={async (e) => {
-      e.preventDefault(); setState('busy'); setErr('');
-      try { await Api.joinWaitlist({ email, source: 'landing' }); setState('done'); }
-      catch (e) { setErr((e as Error).message || 'Something went wrong. Try again?'); setState('error'); }
+    <form className="space-y-2" onSubmit={(e) => {
+      e.preventDefault();
+      try { sessionStorage.setItem('banana.signupEmail', email); } catch { /* private mode */ }
+      location.hash = '#/signup';
     }}>
       <div className={cx('flex gap-1.5 rounded-2xl p-1.5 transition focus-within:ring-4',
         dark ? 'bg-white/[.07] ring-1 ring-white/15 focus-within:ring-banana/30' : 'bg-white ring-1 ring-black/10 shadow-[0_8px_24px_-12px_rgba(0,0,0,.3)] focus-within:ring-[#1A1813]/15')}>
         <label className="sr-only" htmlFor={dark ? 'email-hero' : 'email-cta'}>Email</label>
         <input id={dark ? 'email-hero' : 'email-cta'} type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
           className={cx('w-0 min-w-0 flex-1 bg-transparent px-3 text-base outline-none', dark ? 'text-white placeholder:text-white/35' : 'text-[#1A1813] placeholder:text-[#1A1813]/40')} />
-        <button disabled={state === 'busy'} className={cx('press shrink-0 inline-flex items-center gap-1.5 rounded-xl h-11 px-4 text-sm font-semibold disabled:opacity-60',
+        <button className={cx('press shrink-0 inline-flex items-center gap-1.5 rounded-xl h-11 px-4 text-sm font-semibold',
           dark ? 'bg-banana text-[#1A1813] hover:brightness-105' : 'bg-[#1A1813] text-white hover:opacity-90')}>
-          {state === 'busy' ? 'Sending…' : <>Request access <ArrowRight size={16} /></>}
+          Sign up <ArrowRight size={16} />
         </button>
       </div>
-      {state === 'error' && <p role="alert" className={cx('text-sm px-1', dark ? 'text-[#FF9C93]' : 'text-[#9B1C12]')}>{err}</p>}
     </form>
   );
 }
